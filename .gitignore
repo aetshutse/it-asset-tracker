@@ -3,3 +3,8 @@
 nbproject/private/
 *.class
 anahata.md
+.env
+*.env.local
+target/
+node_modules/
+dist/
