@@ -2,7 +2,7 @@
 
 A full-stack IT hardware inventory and custody tracking web application built with Spring Boot, React, TypeScript, and MySQL 8.0. It replaces manual spreadsheets and the earlier Java Swing desktop client (archived on the `legacy-swing` Git tag) with a transactional REST API and browser dashboard for managing assets, employees, checkouts, and returns.
 
-**Demo:** TODO (`./docs/demo.gif` — web UI walkthrough pending; legacy desktop recording preserved on the `legacy-swing` tag)
+**[Project Guide](./docs/PROJECT_GUIDE.md)** · **Demo:** TODO (`./docs/demo.gif` — web UI walkthrough pending; legacy desktop recording preserved on the `legacy-swing` tag)
 
 ## Key Features
 
@@ -14,7 +14,7 @@ A full-stack IT hardware inventory and custody tracking web application built wi
 
 ## Architecture & Tech Stack
 
-The React SPA (`http://localhost:5173`) communicates with the Spring Boot REST API (`http://localhost:8080/api/v1`) through a typed Axios client (`frontend/src/api/client.ts`), with CORS restricted to `http://localhost:5173` on `/api/**`. On the backend, `spring.jpa.open-in-view` is disabled (`false`) so persistence stays strictly inside `@Transactional` service methods (`AssetService`, `AllocationService`, `EmployeeService`), while `@EntityGraph(attributePaths = {"asset", "employee"})` on `AllocationRepository` fetches custody joins eagerly without N+1 queries. Flyway owns DDL via `V1__init_schema.sql` (`VARCHAR(36)` UUID keys, `ON DELETE RESTRICT` foreign keys, and SQL `CHECK` constraints), verified at startup by Hibernate `ddl-auto: validate`.
+The React SPA (`http://localhost:5173`) communicates with the Spring Boot REST API (`http://localhost:8080/api/v1`) through a typed Axios client (`frontend/src/api/client.ts`), with CORS restricted to `http://localhost:5173` on `/api/**`. On the backend, `spring.jpa.open-in-view` is disabled (`false`) so persistence stays strictly inside `@Transactional` service methods (`AssetService`, `AllocationService`, `EmployeeService`), while `@EntityGraph(attributePaths = {"asset", "employee"})` on `AllocationRepository` fetches custody joins eagerly without N+1 queries. Flyway owns DDL via `V1__init_schema.sql` (`VARCHAR(36)` UUID keys, `ON DELETE RESTRICT` foreign keys, and SQL `CHECK` constraints), verified at startup by Hibernate `ddl-auto: validate`. See [docs/PROJECT_GUIDE.md](./docs/PROJECT_GUIDE.md) for deep layer-by-layer architectural notes and diagrams.
 
 - **Frontend / UI:** React 19, TypeScript 5.8 (`strict: true`), Vite 7 (`@rollup/wasm-node` Rollup override for Windows compatibility), Tailwind CSS v4 (`@tailwindcss/vite`), Axios
 - **Backend / Core:** Java 21, Spring Boot 4.2.1 (Spring WebMVC, Spring Data JPA / Hibernate 7.4, Jakarta Bean Validation), Springdoc OpenAPI 3.3.0
