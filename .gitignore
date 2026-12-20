@@ -1,10 +1,7 @@
-/build/
-/dist/
-nbproject/private/
-*.class
-anahata.md
 .env
 *.env.local
 target/
+*.class
 node_modules/
 dist/
+*.tsbuildinfo
