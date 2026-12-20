@@ -18,6 +18,9 @@ public interface AllocationRepository extends JpaRepository<Allocation, UUID> {
     @EntityGraph(attributePaths = {"asset", "employee"})
     Optional<Allocation> findWithDetailsById(UUID id);
 
+    @EntityGraph(attributePaths = {"employee"})
+    Optional<Allocation> findFirstByAssetIdAndReturnDateIsNull(UUID assetId);
+
     boolean existsByAssetId(UUID assetId);
 
     boolean existsByEmployeeId(UUID employeeId);
