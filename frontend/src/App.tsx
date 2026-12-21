@@ -68,15 +68,9 @@ export function App() {
 
   const totalAssets = assets.length;
   const availableAssets = assets.filter((a) => a.status === 'AVAILABLE');
-  const inUseCount = assets.filter((a) => a.status === 'IN_USE').length;
   const activeAllocationsCount = allocations.filter(
     (a) => a.returnDate === null,
   ).length;
-
-  const availablePct =
-    totalAssets > 0 ? Math.round((availableAssets.length / totalAssets) * 100) : 0;
-  const inUsePct =
-    totalAssets > 0 ? Math.round((inUseCount / totalAssets) * 100) : 0;
 
   function openCheckoutModal(preselectedAssetId?: string) {
     setCheckoutAssetId(preselectedAssetId ?? null);
@@ -240,39 +234,6 @@ export function App() {
             </nav>
           </div>
 
-          {/* Subtle Fleet Readiness Card at Bottom of Sidebar */}
-          <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="font-semibold text-[var(--text-primary)]">
-                Fleet readiness
-              </span>
-              <span className="font-semibold text-[var(--status-success)] tabular-nums">
-                {availableAssets.length} ready
-              </span>
-            </div>
-
-            <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-              <div
-                className="bg-[var(--status-success-solid)] transition-all duration-200"
-                style={{ width: `${availablePct}%` }}
-              />
-              <div
-                className="bg-[var(--accent-primary)] transition-all duration-200"
-                style={{ width: `${inUsePct}%` }}
-              />
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between text-[12px] text-[var(--text-secondary)] tabular-nums">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--status-success-solid)]" />
-                Available ({availablePct}%)
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
-                In use ({inUsePct}%)
-              </span>
-            </div>
-          </div>
         </aside>
 
         {/* Main White Content Canvas */}
