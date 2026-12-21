@@ -5,10 +5,18 @@ import {
   getApiErrorMessage,
   isNetworkError,
 } from '../api/client';
-import type { EmployeeRequest, EmployeeResponse } from '../types/api';
+import type {
+  AssetResponse,
+  EmployeeRequest,
+  EmployeeResponse,
+} from '../types/api';
+import { ConfirmDialog } from './ConfirmDialog';
+import { PlusIcon, SearchIcon, UsersIcon } from './Icons';
+import { Modal } from './Modal';
 
 interface EmployeeManagerProps {
   employees: EmployeeResponse[];
+  assets: AssetResponse[];
   loading: boolean;
   onDataChanged: () => Promise<void>;
   onNetworkFailure: (message: string) => void;
@@ -28,17 +36,35 @@ const INITIAL_FORM: EmployeeFormState = {
 
 export function EmployeeManager({
   employees,
+  assets,
   loading,
   onDataChanged,
   onNetworkFailure,
 }: EmployeeManagerProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] =
+    useState<EmployeeResponse | null>(null);
   const [form, setForm] = useState<EmployeeFormState>(INITIAL_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [employeeToDelete, setEmployeeToDelete] =
+    useState<EmployeeResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Count active assigned devices per employee for quick operational context
+  const activeDeviceCountByEmployee = new Map<string, number>();
+  for (const asset of assets) {
+    if (asset.assignedEmployeeId) {
+      activeDeviceCountByEmployee.set(
+        asset.assignedEmployeeId,
+        (activeDeviceCountByEmployee.get(asset.assignedEmployeeId) ?? 0) + 1,
+      );
+    }
+  }
 
   const filteredEmployees = employees.filter((emp) => {
     const query = searchQuery.trim().toLowerCase();
@@ -52,24 +78,33 @@ export function EmployeeManager({
     );
   });
 
-  function resetForm() {
-    setEditingId(null);
+  function openNewModal() {
+    setEditingEmployee(null);
     setForm(INITIAL_FORM);
+    setFormError(null);
+    setIsModalOpen(true);
   }
 
-  function startEdit(employee: EmployeeResponse) {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setEditingId(employee.id);
+  function openEditModal(employee: EmployeeResponse) {
+    setEditingEmployee(employee);
     setForm({
       fullName: employee.fullName,
       department: employee.department ?? '',
       email: employee.email,
     });
+    setFormError(null);
+    setIsModalOpen(true);
+  }
+
+  function closeModal() {
+    setIsModalOpen(false);
+    setEditingEmployee(null);
+    setFormError(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFormError(null);
     setErrorMessage(null);
     setSuccessMessage(null);
     setSubmitting(true);
@@ -81,18 +116,18 @@ export function EmployeeManager({
     };
 
     try {
-      if (editingId) {
-        const updated = await employeeApi.update(editingId, payload);
-        setSuccessMessage(`Updated employee ${updated.fullName}.`);
+      if (editingEmployee) {
+        const updated = await employeeApi.update(editingEmployee.id, payload);
+        setSuccessMessage(`Saved changes to ${updated.fullName}.`);
       } else {
         const created = await employeeApi.create(payload);
-        setSuccessMessage(`Added employee ${created.fullName}.`);
+        setSuccessMessage(`Added ${created.fullName} to the directory.`);
       }
-      resetForm();
+      closeModal();
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to save employee');
-      setErrorMessage(msg);
+      const msg = getApiErrorMessage(err, 'Could not save employee.');
+      setFormError(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
       }
@@ -101,28 +136,23 @@ export function EmployeeManager({
     }
   }
 
-  async function handleDelete(employee: EmployeeResponse) {
-    const confirmed = window.confirm(
-      `Delete employee "${employee.fullName}" (${employee.email})?`,
-    );
-    if (!confirmed) {
+  async function confirmDelete() {
+    if (!employeeToDelete) {
       return;
     }
-
     setErrorMessage(null);
     setSuccessMessage(null);
-    setDeletingId(employee.id);
+    setDeletingId(employeeToDelete.id);
 
     try {
-      await employeeApi.remove(employee.id);
-      if (editingId === employee.id) {
-        resetForm();
-      }
-      setSuccessMessage(`Deleted employee ${employee.fullName}.`);
+      await employeeApi.remove(employeeToDelete.id);
+      setSuccessMessage(`Removed ${employeeToDelete.fullName}.`);
+      setEmployeeToDelete(null);
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to delete employee');
+      const msg = getApiErrorMessage(err, 'Could not delete employee.');
       setErrorMessage(msg);
+      setEmployeeToDelete(null);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
       }
@@ -133,68 +163,27 @@ export function EmployeeManager({
 
   return (
     <div className="space-y-6">
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          <span>{errorMessage}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMessage(null)}
-            className="font-medium text-red-700 hover:text-red-900"
+      {/* Add / Edit Employee Modal */}
+      <Modal
+        open={isModalOpen}
+        title={editingEmployee ? 'Edit employee' : 'New employee'}
+        subtitle="Team members with active or historical hardware allocations are protected from deletion."
+        busy={submitting}
+        onClose={closeModal}
+      >
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
           >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="flex items-start justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
-            className="font-medium text-emerald-700 hover:text-emerald-900"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Add / Edit Employee Card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              {editingId ? 'Edit Employee' : 'Add Employee'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              Employees with active or historical hardware allocations are
-              protected from deletion to preserve custody records.
-            </p>
+            {formError}
           </div>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel Edit
-            </button>
-          )}
-        </div>
+        )}
 
-        <form
-          onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
-        >
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label
-              htmlFor="employee-name"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Full Name <span className="text-red-600">*</span>
+            <label htmlFor="employee-name" className="ui-label">
+              Full name <span className="text-[var(--status-danger)]">*</span>
             </label>
             <input
               id="employee-name"
@@ -206,16 +195,14 @@ export function EmployeeManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, fullName: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="employee-email"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Email Address <span className="text-red-600">*</span>
+            <label htmlFor="employee-email" className="ui-label">
+              Email address{' '}
+              <span className="text-[var(--status-danger)]">*</span>
             </label>
             <input
               id="employee-email"
@@ -227,15 +214,12 @@ export function EmployeeManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, email: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="employee-department"
-              className="block text-xs font-medium text-slate-700"
-            >
+            <label htmlFor="employee-department" className="ui-label">
               Department
             </label>
             <input
@@ -247,119 +231,302 @@ export function EmployeeManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, department: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
-          <div className="sm:col-span-3 flex justify-end pt-1">
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={closeModal}
+              className="ui-btn-secondary"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ui-btn-primary"
             >
               {submitting
                 ? 'Saving...'
-                : editingId
-                  ? 'Save Changes'
-                  : 'Add Employee'}
+                : editingEmployee
+                  ? 'Save changes'
+                  : 'Add employee'}
             </button>
           </div>
         </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={employeeToDelete !== null}
+        title={
+          employeeToDelete
+            ? `Delete ${employeeToDelete.fullName}?`
+            : 'Delete employee?'
+        }
+        description={
+          employeeToDelete
+            ? `This permanently removes ${employeeToDelete.fullName} (${employeeToDelete.email}) from the directory. Employees with hardware custody records cannot be deleted.`
+            : ''
+        }
+        confirmLabel="Delete employee"
+        busy={employeeToDelete !== null && deletingId === employeeToDelete.id}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setEmployeeToDelete(null)}
+      />
+
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[28px]">
+            Employees
+          </h1>
+          <p className="mt-1 text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+            Manage your team directory and view active hardware assignments per
+            person.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewModal}
+          className="ui-btn-primary w-full sm:w-auto"
+        >
+          <PlusIcon className="h-4 w-4" />
+          <span>New Employee</span>
+        </button>
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
+        >
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-danger)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-success)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Filter Row */}
+      <section aria-label="Filter employees" className="max-w-sm">
+        <label htmlFor="filter-employee-search" className="ui-label">
+          Filter by name, email, or department
+        </label>
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            id="filter-employee-search"
+            type="search"
+            placeholder="Search directory..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="ui-input pl-10"
+          />
+        </div>
       </section>
 
-      {/* Employees Directory Table */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Employee Directory ({employees.length})
+      {/* Directory Card */}
+      <section className="ui-card overflow-hidden">
+        {loading && employees.length === 0 ? (
+          <div className="divide-y divide-[var(--border-subtle)] p-5">
+            {[0, 1].map((row) => (
+              <div
+                key={row}
+                className="flex animate-pulse items-center justify-between gap-4 py-4"
+              >
+                <div className="h-5 w-36 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-28 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-5 w-48 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="h-8 w-24 rounded-[8px] bg-[var(--bg-subtle)]" />
+              </div>
+            ))}
+          </div>
+        ) : filteredEmployees.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+              <UsersIcon className="h-6 w-6" />
+            </div>
+            <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
+              {employees.length === 0
+                ? 'No employees added yet'
+                : 'No matching employees'}
             </h3>
-          </div>
-
-          <div className="w-full sm:w-64">
-            <input
-              type="search"
-              aria-label="Search employees"
-              placeholder="Search name, email, department..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-              <tr>
-                <th className="px-4 py-3">Full Name</th>
-                <th className="px-4 py-3">Department</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {loading && employees.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    Loading employees...
-                  </td>
-                </tr>
-              ) : filteredEmployees.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    {employees.length === 0
-                      ? 'No employees added yet. Use the form above to add your first employee.'
-                      : 'No employees match your search.'}
-                  </td>
-                </tr>
+            <p className="mt-1.5 max-w-md text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+              {employees.length === 0
+                ? 'Register your team members so you can assign laptops and track hardware custody.'
+                : 'No directory entries match your search terms.'}
+            </p>
+            <div className="mt-5">
+              {employees.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={openNewModal}
+                  className="ui-btn-primary"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  <span>New Employee</span>
+                </button>
               ) : (
-                filteredEmployees.map((emp) => {
-                  const isDeleting = deletingId === emp.id;
-                  return (
-                    <tr key={emp.id} className="hover:bg-slate-50/75">
-                      <td className="px-4 py-3 font-medium text-slate-900">
-                        {emp.fullName}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {emp.department ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                        {emp.email}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() => startEdit(emp)}
-                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() => void handleDelete(emp)}
-                            className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                          >
-                            {isDeleting ? 'Deleting...' : 'Delete'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="ui-btn-secondary"
+                >
+                  Clear search
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Stacked Cards (< 768px) */}
+            <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+              {filteredEmployees.map((emp) => {
+                const isDeleting = deletingId === emp.id;
+                const activeDevices =
+                  activeDeviceCountByEmployee.get(emp.id) ?? 0;
+                return (
+                  <article key={emp.id} className="space-y-3.5 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[16px] font-bold text-[var(--text-primary)]">
+                          {emp.fullName}
+                        </h3>
+                        <p className="truncate text-[14px] text-[var(--text-secondary)]">
+                          {emp.email}
+                        </p>
+                        {emp.department && (
+                          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                            {emp.department}
+                          </p>
+                        )}
+                      </div>
+
+                      {activeDevices > 0 && (
+                        <span className="shrink-0 rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)] tabular-nums">
+                          {activeDevices}{' '}
+                          {activeDevices === 1 ? 'device' : 'devices'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => openEditModal(emp)}
+                        className="ui-btn-row flex-1"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => setEmployeeToDelete(emp)}
+                        className="ui-btn-row-danger flex-1"
+                      >
+                        {isDeleting ? 'Deleting...' : 'Delete'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop & Tablet Table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[var(--border-subtle)] text-left">
+                <thead className="bg-[var(--bg-subtle)]/75">
+                  <tr className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                    <th className="px-5 py-3.5">Full name</th>
+                    <th className="px-5 py-3.5">Department</th>
+                    <th className="px-5 py-3.5">Email</th>
+                    <th className="px-5 py-3.5">Assigned hardware</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)] text-[14px]">
+                  {filteredEmployees.map((emp) => {
+                    const isDeleting = deletingId === emp.id;
+                    const activeDevices =
+                      activeDeviceCountByEmployee.get(emp.id) ?? 0;
+                    return (
+                      <tr
+                        key={emp.id}
+                        className="transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)]/45"
+                      >
+                        <td className="max-w-[220px] truncate px-5 py-4 font-semibold text-[var(--text-primary)]">
+                          {emp.fullName}
+                        </td>
+                        <td className="max-w-[180px] truncate px-5 py-4 text-[var(--text-secondary)]">
+                          {emp.department ?? (
+                            <span className="text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[250px] truncate px-5 py-4 text-[var(--text-primary)]">
+                          {emp.email}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          {activeDevices > 0 ? (
+                            <span className="inline-flex items-center rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)] tabular-nums">
+                              {activeDevices}{' '}
+                              {activeDevices === 1 ? 'device' : 'devices'}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--text-muted)]">
+                              None
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => openEditModal(emp)}
+                              className="ui-btn-row"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => setEmployeeToDelete(emp)}
+                              className="ui-btn-row-danger"
+                            >
+                              {isDeleting ? 'Deleting...' : 'Delete'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

@@ -3,10 +3,24 @@ import type { FormEvent } from 'react';
 import { assetApi, getApiErrorMessage, isNetworkError } from '../api/client';
 import { ASSET_STATUSES } from '../types/api';
 import type { AssetRequest, AssetResponse, AssetStatus } from '../types/api';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  ArchiveIcon,
+  CheckCircleIcon,
+  CustodyIcon,
+  LaptopIcon,
+  PlusIcon,
+  SearchIcon,
+  WrenchIcon,
+} from './Icons';
+import { Modal } from './Modal';
 
 interface AssetManagerProps {
   assets: AssetResponse[];
   loading: boolean;
+  externalToast?: string | null;
+  onClearExternalToast?: () => void;
+  onOpenCheckout: (preselectedAssetId?: string) => void;
   onDataChanged: () => Promise<void>;
   onNetworkFailure: (message: string) => void;
 }
@@ -24,20 +38,20 @@ const DEVICE_TYPE_SUGGESTIONS = [
 
 const STATUS_LABELS: Record<AssetStatus, string> = {
   AVAILABLE: 'Available',
-  IN_USE: 'In Use',
+  IN_USE: 'In use',
   MAINTENANCE: 'Maintenance',
   RETIRED: 'Retired',
 };
 
 const STATUS_SELECT_STYLES: Record<AssetStatus, string> = {
   AVAILABLE:
-    'border-emerald-300 bg-emerald-50 text-emerald-800 focus:border-emerald-500 focus:ring-emerald-500',
+    'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success)]',
   IN_USE:
-    'border-blue-300 bg-blue-50 text-blue-800 focus:border-blue-500 focus:ring-blue-500',
+    'border-[var(--status-info-border)] bg-[var(--status-info-bg)] text-[var(--status-info)]',
   MAINTENANCE:
-    'border-amber-300 bg-amber-50 text-amber-800 focus:border-amber-500 focus:ring-amber-500',
+    'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]',
   RETIRED:
-    'border-slate-300 bg-slate-100 text-slate-700 focus:border-slate-500 focus:ring-slate-500',
+    'border-[var(--border-muted)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
 };
 
 interface AssetFormState {
@@ -61,17 +75,84 @@ const INITIAL_FORM: AssetFormState = {
 export function AssetManager({
   assets,
   loading,
+  externalToast,
+  onClearExternalToast,
+  onOpenCheckout,
   onDataChanged,
   onNetworkFailure,
 }: AssetManagerProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingAsset, setEditingAsset] = useState<AssetResponse | null>(null);
   const [form, setForm] = useState<AssetFormState>(INITIAL_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
+  const [assetToDelete, setAssetToDelete] = useState<AssetResponse | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const totalCount = assets.length;
+  const availableCount = assets.filter((a) => a.status === 'AVAILABLE').length;
+  const inUseCount = assets.filter((a) => a.status === 'IN_USE').length;
+  const maintenanceCount = assets.filter(
+    (a) => a.status === 'MAINTENANCE',
+  ).length;
+  const retiredCount = assets.filter((a) => a.status === 'RETIRED').length;
+
+  const kpiCards: Array<{
+    key: 'ALL' | AssetStatus;
+    label: string;
+    count: number;
+    iconBg: string;
+    iconColor: string;
+    icon: typeof LaptopIcon;
+  }> = [
+    {
+      key: 'ALL',
+      label: 'Total assets',
+      count: totalCount,
+      iconBg: 'bg-[var(--bg-subtle)]',
+      iconColor: 'text-[var(--text-primary)]',
+      icon: LaptopIcon,
+    },
+    {
+      key: 'AVAILABLE',
+      label: 'Available',
+      count: availableCount,
+      iconBg: 'bg-[var(--status-success-bg)]',
+      iconColor: 'text-[var(--status-success-solid)]',
+      icon: CheckCircleIcon,
+    },
+    {
+      key: 'IN_USE',
+      label: 'In use',
+      count: inUseCount,
+      iconBg: 'bg-[var(--accent-soft)]',
+      iconColor: 'text-[var(--accent-primary)]',
+      icon: CustodyIcon,
+    },
+    {
+      key: 'MAINTENANCE',
+      label: 'Maintenance',
+      count: maintenanceCount,
+      iconBg: 'bg-[var(--status-warning-bg)]',
+      iconColor: 'text-[var(--status-warning)]',
+      icon: WrenchIcon,
+    },
+    {
+      key: 'RETIRED',
+      label: 'Retired',
+      count: retiredCount,
+      iconBg: 'bg-[var(--bg-subtle)]',
+      iconColor: 'text-[var(--text-secondary)]',
+      icon: ArchiveIcon,
+    },
+  ];
 
   const filteredAssets = assets.filter((asset) => {
     if (statusFilter !== 'ALL' && asset.status !== statusFilter) {
@@ -90,15 +171,15 @@ export function AssetManager({
     );
   });
 
-  function resetForm() {
-    setEditingId(null);
+  function openNewModal() {
+    setEditingAsset(null);
     setForm(INITIAL_FORM);
+    setFormError(null);
+    setIsModalOpen(true);
   }
 
-  function startEdit(asset: AssetResponse) {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setEditingId(asset.id);
+  function openEditModal(asset: AssetResponse) {
+    setEditingAsset(asset);
     setForm({
       assetTag: asset.assetTag,
       deviceType: asset.deviceType,
@@ -107,12 +188,22 @@ export function AssetManager({
       status: asset.status,
       notes: asset.notes ?? '',
     });
+    setFormError(null);
+    setIsModalOpen(true);
+  }
+
+  function closeModal() {
+    setIsModalOpen(false);
+    setEditingAsset(null);
+    setFormError(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFormError(null);
     setErrorMessage(null);
     setSuccessMessage(null);
+    onClearExternalToast?.();
     setSubmitting(true);
 
     const payload: AssetRequest = {
@@ -125,18 +216,18 @@ export function AssetManager({
     };
 
     try {
-      if (editingId) {
-        const updated = await assetApi.update(editingId, payload);
-        setSuccessMessage(`Updated asset ${updated.assetTag}.`);
+      if (editingAsset) {
+        const updated = await assetApi.update(editingAsset.id, payload);
+        setSuccessMessage(`Saved changes to ${updated.assetTag}.`);
       } else {
         const created = await assetApi.create(payload);
-        setSuccessMessage(`Created asset ${created.assetTag}.`);
+        setSuccessMessage(`Added ${created.modelName} (${created.assetTag}).`);
       }
-      resetForm();
+      closeModal();
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to save asset');
-      setErrorMessage(msg);
+      const msg = getApiErrorMessage(err, 'Could not save the asset.');
+      setFormError(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
       }
@@ -154,19 +245,17 @@ export function AssetManager({
     }
     setErrorMessage(null);
     setSuccessMessage(null);
+    onClearExternalToast?.();
     setBusyAssetId(asset.id);
 
     try {
       const updated = await assetApi.updateStatus(asset.id, nextStatus);
       setSuccessMessage(
-        `Status for ${updated.assetTag} updated to ${STATUS_LABELS[updated.status]}.`,
+        `Updated ${updated.assetTag} to ${STATUS_LABELS[updated.status]}.`,
       );
-      if (editingId === asset.id) {
-        setForm((prev) => ({ ...prev, status: updated.status }));
-      }
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to update asset status');
+      const msg = getApiErrorMessage(err, 'Could not update asset status.');
       setErrorMessage(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
@@ -176,28 +265,24 @@ export function AssetManager({
     }
   }
 
-  async function handleDelete(asset: AssetResponse) {
-    const confirmed = window.confirm(
-      `Delete asset "${asset.assetTag}" (${asset.modelName})? This cannot be undone.`,
-    );
-    if (!confirmed) {
+  async function confirmDelete() {
+    if (!assetToDelete) {
       return;
     }
-
     setErrorMessage(null);
     setSuccessMessage(null);
-    setBusyAssetId(asset.id);
+    onClearExternalToast?.();
+    setBusyAssetId(assetToDelete.id);
 
     try {
-      await assetApi.remove(asset.id);
-      if (editingId === asset.id) {
-        resetForm();
-      }
-      setSuccessMessage(`Deleted asset ${asset.assetTag}.`);
+      await assetApi.remove(assetToDelete.id);
+      setSuccessMessage(`Removed asset ${assetToDelete.assetTag}.`);
+      setAssetToDelete(null);
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to delete asset');
+      const msg = getApiErrorMessage(err, 'Could not delete asset.');
       setErrorMessage(msg);
+      setAssetToDelete(null);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
       }
@@ -205,72 +290,40 @@ export function AssetManager({
       setBusyAssetId(null);
     }
   }
+
+  const activeToast = externalToast ?? successMessage;
 
   return (
     <div className="space-y-6">
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          <span>{errorMessage}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMessage(null)}
-            className="font-medium text-red-700 hover:text-red-900"
+      {/* Add / Edit Asset Modal */}
+      <Modal
+        open={isModalOpen}
+        title={editingAsset ? 'Edit asset' : 'New hardware asset'}
+        subtitle={
+          editingAsset
+            ? `Updating details for ${editingAsset.assetTag}.`
+            : 'Register a device in inventory. New devices start as Available, Maintenance, or Retired.'
+        }
+        busy={submitting}
+        maxWidthClass="max-w-xl"
+        onClose={closeModal}
+      >
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
           >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="flex items-start justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
-            className="font-medium text-emerald-700 hover:text-emerald-900"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Add / Edit Asset Card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              {editingId ? 'Edit Asset' : 'Register New Asset'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {editingId
-                ? 'Update hardware metadata or notes for the selected asset.'
-                : 'New hardware starts as Available (or Maintenance/Retired). Assign to employees via Allocations.'}
-            </p>
+            {formError}
           </div>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel Edit
-            </button>
-          )}
-        </div>
+        )}
 
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
           <div>
-            <label
-              htmlFor="asset-tag"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Asset Tag <span className="text-red-600">*</span>
+            <label htmlFor="asset-tag" className="ui-label">
+              Asset tag <span className="text-[var(--status-danger)]">*</span>
             </label>
             <input
               id="asset-tag"
@@ -282,16 +335,13 @@ export function AssetManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, assetTag: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="device-type"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Device Type <span className="text-red-600">*</span>
+            <label htmlFor="device-type" className="ui-label">
+              Device type <span className="text-[var(--status-danger)]">*</span>
             </label>
             <input
               id="device-type"
@@ -304,7 +354,7 @@ export function AssetManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, deviceType: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
             <datalist id="device-type-options">
               {DEVICE_TYPE_SUGGESTIONS.map((item) => (
@@ -313,12 +363,9 @@ export function AssetManager({
             </datalist>
           </div>
 
-          <div>
-            <label
-              htmlFor="model-name"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Model Name <span className="text-red-600">*</span>
+          <div className="sm:col-span-2">
+            <label htmlFor="model-name" className="ui-label">
+              Model name <span className="text-[var(--status-danger)]">*</span>
             </label>
             <input
               id="model-name"
@@ -330,16 +377,13 @@ export function AssetManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, modelName: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="serial-number"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Serial Number
+            <label htmlFor="serial-number" className="ui-label">
+              Serial number
             </label>
             <input
               id="serial-number"
@@ -350,16 +394,13 @@ export function AssetManager({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, serialNumber: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="asset-status"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Lifecycle Status
+            <label htmlFor="asset-status" className="ui-label">
+              Lifecycle status
             </label>
             <select
               id="asset-status"
@@ -370,218 +411,499 @@ export function AssetManager({
                   status: e.target.value as AssetStatus,
                 }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             >
               {ASSET_STATUSES.map((st) => (
                 <option
                   key={st}
                   value={st}
-                  disabled={!editingId && st === 'IN_USE'}
+                  disabled={!editingAsset && st === 'IN_USE'}
                 >
                   {STATUS_LABELS[st]}
-                  {!editingId && st === 'IN_USE' ? ' (via Allocations)' : ''}
+                  {!editingAsset && st === 'IN_USE' ? ' (via Checkout)' : ''}
                 </option>
               ))}
             </select>
           </div>
 
-          <div>
-            <label
-              htmlFor="asset-notes"
-              className="block text-xs font-medium text-slate-700"
-            >
+          <div className="sm:col-span-2">
+            <label htmlFor="asset-notes" className="ui-label">
               Notes
             </label>
             <input
               id="asset-notes"
               type="text"
               maxLength={2000}
-              placeholder="Optional condition or warranty notes"
+              placeholder="Optional condition, charger, or warranty details"
               value={form.notes}
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, notes: e.target.value }))
               }
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input"
             />
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2 pt-1">
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:col-span-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={closeModal}
+              className="ui-btn-secondary"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ui-btn-primary"
             >
               {submitting
                 ? 'Saving...'
-                : editingId
-                  ? 'Save Changes'
-                  : 'Add Asset'}
+                : editingAsset
+                  ? 'Save changes'
+                  : 'Add asset'}
             </button>
           </div>
         </form>
-      </section>
+      </Modal>
 
-      {/* Filter Bar + Assets Table */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <ConfirmDialog
+        open={assetToDelete !== null}
+        title={
+          assetToDelete
+            ? `Delete ${assetToDelete.assetTag}?`
+            : 'Delete asset?'
+        }
+        description={
+          assetToDelete
+            ? `This permanently deletes "${assetToDelete.modelName}" (${assetToDelete.assetTag}). Devices with allocation history cannot be deleted and should be marked Retired instead.`
+            : ''
+        }
+        confirmLabel="Delete asset"
+        busy={assetToDelete !== null && busyAssetId === assetToDelete.id}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setAssetToDelete(null)}
+      />
+
+      {/* Page Header Row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[28px]">
+            All Assets
+          </h1>
+          <p className="mt-1 text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+            Track hardware availability, assigned custodians, and lifecycle
+            states.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenCheckout()}
+            className="ui-btn-accent-outline flex-1 sm:flex-initial"
+          >
+            <CustodyIcon className="h-4 w-4" />
+            <span>Check out</span>
+          </button>
+          <button
+            type="button"
+            onClick={openNewModal}
+            className="ui-btn-primary flex-1 sm:flex-initial"
+          >
+            <PlusIcon className="h-4 w-4" />
+            <span>New Asset</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banners */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
+        >
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-danger)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {activeToast && (
+        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+          <span>{activeToast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMessage(null);
+              onClearExternalToast?.();
+            }}
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-success)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Interactive KPI Filter Cards */}
+      <section
+        aria-label="Asset status summary"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        {kpiCards.map((card, index) => {
+          const Icon = card.icon;
+          const isSelected = statusFilter === card.key;
+          return (
             <button
+              key={card.key}
               type="button"
-              onClick={() => setStatusFilter('ALL')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                statusFilter === 'ALL'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              aria-pressed={isSelected}
+              onClick={() => setStatusFilter(card.key)}
+              className={`ui-card flex items-center gap-3.5 p-4 text-left transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
+                index === 4 ? 'col-span-2 sm:col-span-1' : ''
+              } ${
+                isSelected
+                  ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-soft)]'
+                  : 'hover:border-[var(--border-strong)]'
               }`}
             >
-              All ({assets.length})
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] ${card.iconBg} ${card.iconColor}`}
+              >
+                <Icon className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-medium text-[var(--text-secondary)]">
+                  {card.label}
+                </span>
+                {loading && assets.length === 0 ? (
+                  <span className="mt-1 block h-6 w-10 animate-pulse rounded bg-[var(--bg-subtle)]" />
+                ) : (
+                  <span
+                    className="block text-[22px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] tabular-nums"
+                    style={{ fontFamily: 'var(--font-heading)' }}
+                  >
+                    {card.count}
+                  </span>
+                )}
+              </span>
             </button>
-            {ASSET_STATUSES.map((st) => {
-              const count = assets.filter((a) => a.status === st).length;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    statusFilter === st
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {STATUS_LABELS[st]} ({count})
-                </button>
-              );
-            })}
-          </div>
+          );
+        })}
+      </section>
 
-          <div className="w-full sm:w-64">
+      {/* Clean Labeled Filter Row (Notes-Style Relaxed Filter Layout) */}
+      <section
+        aria-label="Filter inventory"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-2xl"
+      >
+        <div>
+          <label htmlFor="filter-asset-search" className="ui-label">
+            Filter by keyword
+          </label>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
+              id="filter-asset-search"
               type="search"
-              aria-label="Search assets"
-              placeholder="Search tag, model, assignee..."
+              placeholder="Search tag, model, serial, or custodian..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+              className="ui-input pl-10"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-              <tr>
-                <th className="px-4 py-3">Asset Tag</th>
-                <th className="px-4 py-3">Device &amp; Model</th>
-                <th className="px-4 py-3">Serial Number</th>
-                <th className="px-4 py-3">Assigned To</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Notes</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {loading && assets.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    Loading assets...
-                  </td>
-                </tr>
-              ) : filteredAssets.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    {assets.length === 0
-                      ? 'No assets registered yet. Use the form above to add your first IT asset.'
-                      : 'No assets match the selected filter.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredAssets.map((asset) => {
-                  const isBusy = busyAssetId === asset.id;
-                  return (
-                    <tr key={asset.id} className="hover:bg-slate-50/75">
-                      <td className="px-4 py-3 font-mono text-xs font-semibold whitespace-nowrap text-slate-900">
-                        {asset.assetTag}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">
-                          {asset.modelName}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {asset.deviceType}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-600">
-                        {asset.serialNumber ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {asset.assignedEmployeeName ? (
-                          <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                            {asset.assignedEmployeeName}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <select
-                          aria-label={`Status for ${asset.assetTag}`}
-                          value={asset.status}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            void handleInlineStatusChange(
-                              asset,
-                              e.target.value as AssetStatus,
-                            )
-                          }
-                          className={`rounded-md border px-2.5 py-1 text-xs font-semibold focus:ring-1 focus:outline-none disabled:opacity-60 ${STATUS_SELECT_STYLES[asset.status]}`}
-                        >
-                          {ASSET_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {STATUS_LABELS[st]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td
-                        className="max-w-xs truncate px-4 py-3 text-xs text-slate-600"
-                        title={asset.notes ?? undefined}
-                      >
-                        {asset.notes ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => startEdit(asset)}
-                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleDelete(asset)}
-                            className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+        <div>
+          <label htmlFor="filter-asset-status" className="ui-label">
+            Filter by status
+          </label>
+          <select
+            id="filter-asset-status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'ALL' | AssetStatus)
+            }
+            className="ui-input"
+          >
+            <option value="ALL">All statuses ({totalCount})</option>
+            <option value="AVAILABLE">Available ({availableCount})</option>
+            <option value="IN_USE">In use ({inUseCount})</option>
+            <option value="MAINTENANCE">
+              Maintenance ({maintenanceCount})
+            </option>
+            <option value="RETIRED">Retired ({retiredCount})</option>
+          </select>
         </div>
+      </section>
+
+      {/* Inventory Content */}
+      <section className="ui-card overflow-hidden">
+        {loading && assets.length === 0 ? (
+          <div className="divide-y divide-[var(--border-subtle)] p-5">
+            {[0, 1, 2].map((row) => (
+              <div
+                key={row}
+                className="flex animate-pulse items-center justify-between gap-4 py-4"
+              >
+                <div className="h-5 w-24 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-48 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-28 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-8 w-28 rounded-[8px] bg-[var(--bg-subtle)]" />
+              </div>
+            ))}
+          </div>
+        ) : filteredAssets.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+              <LaptopIcon className="h-6 w-6" />
+            </div>
+            <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
+              {assets.length === 0
+                ? 'No hardware registered yet'
+                : 'No matching assets'}
+            </h3>
+            <p className="mt-1.5 max-w-md text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+              {assets.length === 0
+                ? 'Add your first laptop, monitor, or peripheral to start tracking availability and custody.'
+                : 'No devices match your current search or lifecycle filter.'}
+            </p>
+            <div className="mt-5">
+              {assets.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={openNewModal}
+                  className="ui-btn-primary"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  <span>New Asset</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL');
+                    setSearchQuery('');
+                  }}
+                  className="ui-btn-secondary"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Cards (< 768px) */}
+            <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+              {filteredAssets.map((asset) => {
+                const isBusy = busyAssetId === asset.id;
+                return (
+                  <article key={asset.id} className="space-y-3.5 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="ui-tag">{asset.assetTag}</span>
+                          <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                            {asset.deviceType}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 truncate text-[16px] font-bold text-[var(--text-primary)]">
+                          {asset.modelName}
+                        </h3>
+                        {asset.serialNumber && (
+                          <p className="mt-0.5 truncate text-[13px] text-[var(--text-secondary)] tabular-nums">
+                            S/N: {asset.serialNumber}
+                          </p>
+                        )}
+                      </div>
+
+                      <select
+                        aria-label={`Status for ${asset.assetTag}`}
+                        value={asset.status}
+                        disabled={isBusy}
+                        onChange={(e) =>
+                          void handleInlineStatusChange(
+                            asset,
+                            e.target.value as AssetStatus,
+                          )
+                        }
+                        className={`h-11 shrink-0 rounded-[9px] border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_SELECT_STYLES[asset.status]}`}
+                      >
+                        {ASSET_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {STATUS_LABELS[st]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="text-[14px] text-[var(--text-secondary)]">
+                      <span className="font-medium text-[var(--text-primary)]">
+                        Custodian:{' '}
+                      </span>
+                      {asset.assignedEmployeeName ?? 'Unassigned'}
+                    </div>
+
+                    {asset.notes && (
+                      <p className="line-clamp-2 text-[14px] text-[var(--text-secondary)]">
+                        {asset.notes}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {asset.status === 'AVAILABLE' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => onOpenCheckout(asset.id)}
+                          className="ui-btn-row-accent flex-1"
+                        >
+                          Check out
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openEditModal(asset)}
+                        className="ui-btn-row flex-1"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setAssetToDelete(asset)}
+                        className="ui-btn-row-danger flex-1"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop & Tablet Table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[var(--border-subtle)] text-left">
+                <thead className="bg-[var(--bg-subtle)]/75">
+                  <tr className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                    <th className="px-5 py-3.5">Asset tag</th>
+                    <th className="px-5 py-3.5">Device &amp; model</th>
+                    <th className="px-5 py-3.5">Serial number</th>
+                    <th className="px-5 py-3.5">Custodian</th>
+                    <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5">Notes</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)] text-[14px]">
+                  {filteredAssets.map((asset) => {
+                    const isBusy = busyAssetId === asset.id;
+                    return (
+                      <tr
+                        key={asset.id}
+                        className="transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)]/45"
+                      >
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span className="ui-tag">{asset.assetTag}</span>
+                        </td>
+                        <td className="max-w-[230px] px-5 py-4">
+                          <div className="truncate font-semibold text-[var(--text-primary)]">
+                            {asset.modelName}
+                          </div>
+                          <div className="truncate text-[13px] text-[var(--text-secondary)]">
+                            {asset.deviceType}
+                          </div>
+                        </td>
+                        <td className="max-w-[160px] truncate px-5 py-4 text-[var(--text-secondary)] tabular-nums">
+                          {asset.serialNumber ?? (
+                            <span className="text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[180px] truncate px-5 py-4">
+                          {asset.assignedEmployeeName ? (
+                            <span className="inline-flex max-w-full items-center truncate rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
+                              {asset.assignedEmployeeName}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--text-muted)]">
+                              Unassigned
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <select
+                            aria-label={`Status for ${asset.assetTag}`}
+                            value={asset.status}
+                            disabled={isBusy}
+                            onChange={(e) =>
+                              void handleInlineStatusChange(
+                                asset,
+                                e.target.value as AssetStatus,
+                              )
+                            }
+                            className={`h-8.5 rounded-[8px] border px-2.5 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_SELECT_STYLES[asset.status]}`}
+                          >
+                            {ASSET_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {STATUS_LABELS[st]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td
+                          className="max-w-[210px] truncate px-5 py-4 text-[var(--text-secondary)]"
+                          title={asset.notes ?? undefined}
+                        >
+                          {asset.notes ?? (
+                            <span className="text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {asset.status === 'AVAILABLE' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => onOpenCheckout(asset.id)}
+                                className="ui-btn-row-accent"
+                              >
+                                Check out
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => openEditModal(asset)}
+                              className="ui-btn-row"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setAssetToDelete(asset)}
+                              className="ui-btn-row-danger"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

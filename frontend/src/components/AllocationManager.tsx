@@ -1,112 +1,61 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import {
   allocationApi,
   getApiErrorMessage,
   isNetworkError,
 } from '../api/client';
-import type {
-  AllocationResponse,
-  AssetResponse,
-  EmployeeResponse,
-} from '../types/api';
+import type { AllocationResponse } from '../types/api';
+import { getTodaySastIsoDate } from '../utils/date';
+import { CustodyIcon, PlusIcon, SearchIcon } from './Icons';
 
 interface AllocationManagerProps {
   allocations: AllocationResponse[];
-  assets: AssetResponse[];
-  employees: EmployeeResponse[];
   loading: boolean;
+  externalToast?: string | null;
+  onClearExternalToast?: () => void;
+  onOpenCheckout: () => void;
   onDataChanged: () => Promise<void>;
   onNetworkFailure: (message: string) => void;
 }
 
-/**
- * Formats today's date in Africa/Johannesburg (SAST, UTC+2) as YYYY-MM-DD
- * so checkouts and returns never suffer from UTC midnight off-by-one shifts.
- */
-function getTodaySastIsoDate(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Johannesburg',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-
-  const year = parts.find((p) => p.type === 'year')?.value ?? '2026';
-  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
-  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
-  return `${year}-${month}-${day}`;
-}
-
 export function AllocationManager({
   allocations,
-  assets,
-  employees,
   loading,
+  externalToast,
+  onClearExternalToast,
+  onOpenCheckout,
   onDataChanged,
   onNetworkFailure,
 }: AllocationManagerProps) {
-  const availableAssets = assets.filter((a) => a.status === 'AVAILABLE');
-
-  const [assetId, setAssetId] = useState('');
-  const [employeeId, setEmployeeId] = useState('');
-  const [checkoutDate, setCheckoutDate] = useState<string>(() =>
-    getTodaySastIsoDate(),
-  );
-  const [notes, setNotes] = useState('');
-
   const [viewFilter, setViewFilter] = useState<'ACTIVE' | 'ALL'>('ACTIVE');
-  const [submitting, setSubmitting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [returningId, setReturningId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const activeCount = allocations.filter((a) => a.returnDate === null).length;
-  const visibleAllocations =
-    viewFilter === 'ACTIVE'
-      ? allocations.filter((a) => a.returnDate === null)
-      : allocations;
 
-  async function handleCheckout(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!assetId || !employeeId) {
-      setErrorMessage('Please select both an available asset and an employee.');
-      return;
+  const visibleAllocations = allocations.filter((alloc) => {
+    if (viewFilter === 'ACTIVE' && alloc.returnDate !== null) {
+      return false;
     }
-
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setSubmitting(true);
-
-    try {
-      const created = await allocationApi.checkout({
-        assetId,
-        employeeId,
-        checkoutDate,
-        notes: notes.trim() || null,
-      });
-      setSuccessMessage(
-        `Checked out ${created.assetTag} to ${created.employeeName}.`,
-      );
-      setAssetId('');
-      setEmployeeId('');
-      setCheckoutDate(getTodaySastIsoDate());
-      setNotes('');
-      await onDataChanged();
-    } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to check out asset');
-      setErrorMessage(msg);
-      if (isNetworkError(err)) {
-        onNetworkFailure(msg);
-      }
-    } finally {
-      setSubmitting(false);
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) {
+      return true;
     }
-  }
+    return (
+      alloc.assetTag.toLowerCase().includes(query) ||
+      alloc.assetModelName.toLowerCase().includes(query) ||
+      alloc.employeeName.toLowerCase().includes(query) ||
+      alloc.employeeEmail.toLowerCase().includes(query) ||
+      (alloc.notes?.toLowerCase().includes(query) ?? false)
+    );
+  });
 
   async function handleOneClickReturn(allocation: AllocationResponse) {
     setErrorMessage(null);
     setSuccessMessage(null);
+    onClearExternalToast?.();
     setReturningId(allocation.id);
 
     try {
@@ -118,7 +67,7 @@ export function AllocationManager({
       );
       await onDataChanged();
     } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Failed to return asset');
+      const msg = getApiErrorMessage(err, 'Could not return asset.');
       setErrorMessage(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
@@ -128,300 +77,319 @@ export function AllocationManager({
     }
   }
 
-  const canCheckout = availableAssets.length > 0 && employees.length > 0;
+  const activeToast = externalToast ?? successMessage;
 
   return (
     <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[28px]">
+            Custody &amp; Checkouts
+          </h1>
+          <p className="mt-1 text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+            Issue available devices to employees and process one-click SAST
+            returns.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenCheckout}
+          className="ui-btn-primary w-full sm:w-auto"
+        >
+          <PlusIcon className="h-4 w-4" />
+          <span>Check out asset</span>
+        </button>
+      </div>
+
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
         >
           <span>{errorMessage}</span>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="font-medium text-red-700 hover:text-red-900"
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-danger)]"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {successMessage && (
-        <div className="flex items-start justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <span>{successMessage}</span>
+      {activeToast && (
+        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+          <span>{activeToast}</span>
           <button
             type="button"
-            onClick={() => setSuccessMessage(null)}
-            className="font-medium text-emerald-700 hover:text-emerald-900"
+            onClick={() => {
+              setSuccessMessage(null);
+              onClearExternalToast?.();
+            }}
+            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-success)]"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Checkout Form Card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4">
-          <h2 className="text-base font-semibold text-slate-900">
-            Check Out Asset
-          </h2>
-          <p className="text-xs text-slate-500">
-            Atomically assigns an Available asset to an employee and marks the
-            hardware In Use. Date defaults to local SAST (Africa/Johannesburg).
-          </p>
+      {/* Filter Row: Search + Segmented View Switcher */}
+      <section
+        aria-label="Filter allocations"
+        className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+      >
+        <div className="w-full sm:max-w-sm">
+          <label htmlFor="filter-allocations-search" className="ui-label">
+            Filter by asset or custodian
+          </label>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              id="filter-allocations-search"
+              type="search"
+              placeholder="Search tag, model, or employee..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="ui-input pl-10"
+            />
+          </div>
         </div>
 
-        {!canCheckout && !loading && (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
-            {availableAssets.length === 0 && employees.length === 0
-              ? 'Add at least one employee and one Available asset before recording a checkout.'
-              : availableAssets.length === 0
-                ? 'No assets are currently AVAILABLE for checkout.'
-                : 'Register at least one employee in the Employees tab before checking out hardware.'}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleCheckout}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        {/* Capitec-Style Clean Pill Switcher */}
+        <div
+          role="group"
+          aria-label="Allocation view mode"
+          className="inline-flex w-full rounded-[11px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-1 sm:w-auto"
         >
-          <div>
-            <label
-              htmlFor="checkout-asset"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Available Asset <span className="text-red-600">*</span>
-            </label>
-            <select
-              id="checkout-asset"
-              required
-              value={assetId}
-              onChange={(e) => setAssetId(e.target.value)}
-              disabled={!canCheckout || submitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none disabled:bg-slate-100"
-            >
-              <option value="">Select asset...</option>
-              {availableAssets.map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.assetTag} — {asset.modelName} ({asset.deviceType})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="checkout-employee"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Employee <span className="text-red-600">*</span>
-            </label>
-            <select
-              id="checkout-employee"
-              required
-              value={employeeId}
-              onChange={(e) => setEmployeeId(e.target.value)}
-              disabled={!canCheckout || submitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none disabled:bg-slate-100"
-            >
-              <option value="">Select employee...</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.fullName}
-                  {emp.department ? ` (${emp.department})` : ''} — {emp.email}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="checkout-date"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Checkout Date (SAST) <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="checkout-date"
-              type="date"
-              required
-              value={checkoutDate}
-              onChange={(e) => setCheckoutDate(e.target.value)}
-              disabled={!canCheckout || submitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none disabled:bg-slate-100"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="checkout-notes"
-              className="block text-xs font-medium text-slate-700"
-            >
-              Allocation Notes
-            </label>
-            <input
-              id="checkout-notes"
-              type="text"
-              maxLength={255}
-              placeholder="Optional issue ticket or location"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              disabled={!canCheckout || submitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none disabled:bg-slate-100"
-            />
-          </div>
-
-          <div className="sm:col-span-2 lg:col-span-4 flex justify-end pt-1">
-            <button
-              type="submit"
-              disabled={!canCheckout || submitting}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? 'Checking Out...' : 'Check Out Asset'}
-            </button>
-          </div>
-        </form>
+          <button
+            type="button"
+            onClick={() => setViewFilter('ACTIVE')}
+            className={`inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:flex-initial ${
+              viewFilter === 'ACTIVE'
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>Active checkouts</span>
+            <span className="tabular-nums">({activeCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewFilter('ALL')}
+            className={`inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:flex-initial ${
+              viewFilter === 'ALL'
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>All history</span>
+            <span className="tabular-nums">({allocations.length})</span>
+          </button>
+        </div>
       </section>
 
-      {/* Active / History Table */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Custody &amp; Allocation Log
+      {/* Custody List */}
+      <section className="ui-card overflow-hidden">
+        {loading && allocations.length === 0 ? (
+          <div className="divide-y divide-[var(--border-subtle)] p-5">
+            {[0, 1].map((row) => (
+              <div
+                key={row}
+                className="flex animate-pulse items-center justify-between gap-4 py-4"
+              >
+                <div className="h-5 w-36 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-44 rounded-[6px] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-24 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-8 w-24 rounded-[8px] bg-[var(--bg-subtle)]" />
+              </div>
+            ))}
+          </div>
+        ) : visibleAllocations.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+              <CustodyIcon className="h-6 w-6" />
+            </div>
+            <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
+              {searchQuery.trim()
+                ? 'No matching custody records'
+                : viewFilter === 'ACTIVE'
+                  ? 'No active checkouts right now'
+                  : 'No custody history yet'}
             </h3>
-            <p className="text-xs text-slate-500">
-              One-click Return records today&apos;s SAST return date and
-              restores the asset to Available.
+            <p className="mt-1.5 max-w-md text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+              {searchQuery.trim()
+                ? 'Try clearing your search filter to view all allocations.'
+                : viewFilter === 'ACTIVE'
+                  ? 'Every device in your fleet is currently unassigned or in maintenance.'
+                  : 'Check out an available device to an employee to start building your custody audit trail.'}
             </p>
-          </div>
-
-          <div className="inline-flex rounded-lg bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setViewFilter('ACTIVE')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                viewFilter === 'ACTIVE'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Active Checkouts ({activeCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewFilter('ALL')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                viewFilter === 'ALL'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Full History ({allocations.length})
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-              <tr>
-                <th className="px-4 py-3">Asset</th>
-                <th className="px-4 py-3">Employee</th>
-                <th className="px-4 py-3">Checkout Date</th>
-                <th className="px-4 py-3">Status / Return Date</th>
-                <th className="px-4 py-3">Notes</th>
-                <th className="px-4 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {loading && allocations.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    Loading allocations...
-                  </td>
-                </tr>
-              ) : visibleAllocations.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-8 text-center text-sm text-slate-500"
-                  >
-                    {viewFilter === 'ACTIVE'
-                      ? 'No active checkouts right now.'
-                      : 'No allocation history recorded yet.'}
-                  </td>
-                </tr>
+            <div className="mt-5">
+              {searchQuery.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="ui-btn-secondary"
+                >
+                  Clear search
+                </button>
               ) : (
-                visibleAllocations.map((alloc) => {
-                  const isActive = alloc.returnDate === null;
-                  const isReturning = returningId === alloc.id;
-                  return (
-                    <tr key={alloc.id} className="hover:bg-slate-50/75">
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-slate-900">
-                          {alloc.assetTag}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {alloc.assetModelName}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">
-                          {alloc.employeeName}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {alloc.employeeEmail}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-slate-700">
-                        {alloc.checkoutDate}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {isActive ? (
-                          <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-blue-600/20 ring-inset">
-                            Active (In Use)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                            Returned {alloc.returnDate}
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        className="max-w-xs truncate px-4 py-3 text-xs text-slate-600"
-                        title={alloc.notes ?? undefined}
-                      >
-                        {alloc.notes ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        {isActive ? (
-                          <button
-                            type="button"
-                            disabled={isReturning}
-                            onClick={() => void handleOneClickReturn(alloc)}
-                            className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {isReturning ? 'Returning...' : 'Return'}
-                          </button>
-                        ) : (
-                          <span className="text-xs text-slate-400">
-                            Completed
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
+                <button
+                  type="button"
+                  onClick={onOpenCheckout}
+                  className="ui-btn-primary"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  <span>Check out asset</span>
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Stacked Cards (< 768px) */}
+            <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+              {visibleAllocations.map((alloc) => {
+                const isActive = alloc.returnDate === null;
+                const isReturning = returningId === alloc.id;
+                return (
+                  <article key={alloc.id} className="space-y-3.5 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="ui-tag">{alloc.assetTag}</span>
+                        <h3 className="mt-2 truncate text-[16px] font-bold text-[var(--text-primary)]">
+                          {alloc.assetModelName}
+                        </h3>
+                      </div>
+                      {isActive ? (
+                        <span className="shrink-0 rounded-[7px] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)]">
+                          In custody
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-[7px] bg-[var(--bg-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+                          Returned {alloc.returnDate}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-[14px] text-[var(--text-secondary)]">
+                      <p className="truncate font-semibold text-[var(--text-primary)]">
+                        {alloc.employeeName}
+                      </p>
+                      <p className="truncate text-[13px]">
+                        {alloc.employeeEmail}
+                      </p>
+                      <p className="mt-1 text-[13px] tabular-nums">
+                        Checked out: {alloc.checkoutDate}
+                      </p>
+                    </div>
+
+                    {alloc.notes && (
+                      <p className="line-clamp-2 text-[14px] text-[var(--text-secondary)]">
+                        {alloc.notes}
+                      </p>
+                    )}
+
+                    {isActive && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          disabled={isReturning}
+                          onClick={() => void handleOneClickReturn(alloc)}
+                          className="inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-[var(--status-success-solid)] px-4 text-[14px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:opacity-50"
+                        >
+                          {isReturning ? 'Returning...' : 'Return asset'}
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop & Tablet Table (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[var(--border-subtle)] text-left">
+                <thead className="bg-[var(--bg-subtle)]/75">
+                  <tr className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                    <th className="px-5 py-3.5">Asset</th>
+                    <th className="px-5 py-3.5">Custodian</th>
+                    <th className="px-5 py-3.5">Checkout date</th>
+                    <th className="px-5 py-3.5">Status / return date</th>
+                    <th className="px-5 py-3.5">Notes</th>
+                    <th className="px-5 py-3.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)] text-[14px]">
+                  {visibleAllocations.map((alloc) => {
+                    const isActive = alloc.returnDate === null;
+                    const isReturning = returningId === alloc.id;
+                    return (
+                      <tr
+                        key={alloc.id}
+                        className="transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)]/45"
+                      >
+                        <td className="max-w-[210px] px-5 py-4">
+                          <span className="ui-tag">{alloc.assetTag}</span>
+                          <div className="mt-1 truncate text-[13px] font-medium text-[var(--text-secondary)]">
+                            {alloc.assetModelName}
+                          </div>
+                        </td>
+                        <td className="max-w-[220px] px-5 py-4">
+                          <div className="truncate font-semibold text-[var(--text-primary)]">
+                            {alloc.employeeName}
+                          </div>
+                          <div className="truncate text-[13px] text-[var(--text-secondary)]">
+                            {alloc.employeeEmail}
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap text-[var(--text-primary)] tabular-nums">
+                          {alloc.checkoutDate}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          {isActive ? (
+                            <span className="inline-flex items-center rounded-[7px] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
+                              In custody
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-[7px] bg-[var(--bg-subtle)] px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
+                              Returned {alloc.returnDate}
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          className="max-w-[220px] truncate px-5 py-4 text-[var(--text-secondary)]"
+                          title={alloc.notes ?? undefined}
+                        >
+                          {alloc.notes ?? (
+                            <span className="text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          {isActive ? (
+                            <button
+                              type="button"
+                              disabled={isReturning}
+                              onClick={() => void handleOneClickReturn(alloc)}
+                              className="inline-flex min-h-8.5 items-center justify-center rounded-[8px] bg-[var(--status-success-solid)] px-3.5 text-[13px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isReturning ? 'Returning...' : 'Return asset'}
+                            </button>
+                          ) : (
+                            <span className="text-[13px] text-[var(--text-muted)]">
+                              Completed
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
     </div>
   );
