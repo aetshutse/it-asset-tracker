@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
-import { assetApi, getApiErrorMessage, isNetworkError } from '../api/client';
-import { ASSET_STATUSES } from '../types/api';
-import type { AssetRequest, AssetResponse, AssetStatus } from '../types/api';
-import { ConfirmDialog } from './ConfirmDialog';
+import { assetApi, getApiErrorMessage, isNetworkError } from '../../api/client';
+import type { AssetResponse, AssetStatus } from '../../types/api';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import {
   LaptopIcon,
   PlusIcon,
   SearchIcon,
-} from './Icons';
-import { Modal } from './Modal';
+} from '../../components/ui/Icons';
+import { AssetFormModal } from './AssetFormModal';
+import {
+  MANUAL_ASSET_STATUSES,
+  STATUS_LABELS,
+  STATUS_TONE_STYLES,
+} from './assetStatus';
 
-interface AssetManagerProps {
+interface AssetsPageProps {
   assets: AssetResponse[];
   loading: boolean;
   externalToast?: string | null;
@@ -21,58 +24,7 @@ interface AssetManagerProps {
   onNetworkFailure: (message: string) => void;
 }
 
-const DEVICE_TYPE_SUGGESTIONS = [
-  'Laptop',
-  'Desktop',
-  'Monitor',
-  'Docking Station',
-  'Mobile Phone',
-  'Tablet',
-  'Network Switch',
-  'Peripheral',
-];
-
-const STATUS_LABELS: Record<AssetStatus, string> = {
-  AVAILABLE: 'Available',
-  IN_USE: 'In use',
-  MAINTENANCE: 'Maintenance',
-  RETIRED: 'Retired',
-};
-
-const STATUS_TONE_STYLES: Record<AssetStatus, string> = {
-  AVAILABLE:
-    'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success)]',
-  IN_USE:
-    'border-[var(--status-info-border)] bg-[var(--status-info-bg)] text-[var(--status-info)]',
-  MAINTENANCE:
-    'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]',
-  RETIRED:
-    'border-[var(--border-muted)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
-};
-
-const MANUAL_ASSET_STATUSES = ASSET_STATUSES.filter(
-  (status) => status !== 'IN_USE',
-);
-
-interface AssetFormState {
-  assetTag: string;
-  deviceType: string;
-  modelName: string;
-  serialNumber: string;
-  status: AssetStatus;
-  notes: string;
-}
-
-const INITIAL_FORM: AssetFormState = {
-  assetTag: '',
-  deviceType: '',
-  modelName: '',
-  serialNumber: '',
-  status: 'AVAILABLE',
-  notes: '',
-};
-
-export function AssetManager({
+export function AssetsPage({
   assets,
   loading,
   externalToast,
@@ -80,15 +32,12 @@ export function AssetManager({
   onOpenCheckout,
   onDataChanged,
   onNetworkFailure,
-}: AssetManagerProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+}: AssetsPageProps) {
+  const [assetFormOpen, setAssetFormOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<AssetResponse | null>(null);
-  const [form, setForm] = useState<AssetFormState>(INITIAL_FORM);
-  const [formError, setFormError] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
   const [assetToDelete, setAssetToDelete] = useState<AssetResponse | null>(
     null,
@@ -149,66 +98,25 @@ export function AssetManager({
     );
   });
 
-  function openNewModal() {
+  function openNewAssetForm() {
     setEditingAsset(null);
-    setForm(INITIAL_FORM);
-    setFormError(null);
-    setIsModalOpen(true);
+    setAssetFormOpen(true);
   }
 
-  function openEditModal(asset: AssetResponse) {
+  function openEditAssetForm(asset: AssetResponse) {
     setEditingAsset(asset);
-    setForm({
-      assetTag: asset.assetTag,
-      deviceType: asset.deviceType,
-      modelName: asset.modelName,
-      serialNumber: asset.serialNumber ?? '',
-      status: asset.status,
-      notes: asset.notes ?? '',
-    });
-    setFormError(null);
-    setIsModalOpen(true);
+    setAssetFormOpen(true);
   }
 
-  function closeModal() {
-    setIsModalOpen(false);
+  function closeAssetForm() {
+    setAssetFormOpen(false);
     setEditingAsset(null);
-    setFormError(null);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
+  function clearAssetMessages() {
     setErrorMessage(null);
     setSuccessMessage(null);
     onClearExternalToast?.();
-    setSubmitting(true);
-
-    const payload: AssetRequest = {
-      assetTag: form.assetTag.trim(),
-      deviceType: form.deviceType.trim(),
-      modelName: form.modelName.trim(),
-      serialNumber: form.serialNumber.trim() || null,
-      status: form.status,
-      notes: form.notes.trim() || null,
-    };
-
-    try {
-      if (editingAsset) {
-        const updated = await assetApi.update(editingAsset.id, payload);
-        setSuccessMessage(`Saved changes to ${updated.assetTag}.`);
-      } else {
-        const created = await assetApi.create(payload);
-        setSuccessMessage(`Added ${created.modelName} (${created.assetTag}).`);
-      }
-      closeModal();
-      await onDataChanged();
-    } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Could not save the asset.');
-      setFormError(msg);
-    } finally {
-      setSubmitting(false);
-    }
   }
 
   async function handleInlineStatusChange(
@@ -272,193 +180,14 @@ export function AssetManager({
 
   return (
     <div className="space-y-6">
-      {/* Add / Edit Asset Modal */}
-      <Modal
-        open={isModalOpen}
-        title={editingAsset ? 'Edit asset' : 'New hardware asset'}
-        subtitle={
-          editingAsset
-            ? `Updating details for ${editingAsset.assetTag}.`
-            : 'Register a device in inventory. New devices start as Available, Maintenance, or Retired.'
-        }
-        busy={submitting}
-        maxWidthClass="max-w-xl"
-        onClose={closeModal}
-      >
-        {formError && (
-          <div
-            role="alert"
-            className="mb-4 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
-          >
-            {formError}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-        >
-          <div>
-            <label htmlFor="asset-tag" className="ui-label">
-              Asset tag <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
-              id="asset-tag"
-              type="text"
-              required
-              maxLength={50}
-              placeholder="e.g. IT-LAP-001"
-              value={form.assetTag}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, assetTag: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="device-type" className="ui-label">
-              Device type <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
-              id="device-type"
-              type="text"
-              list="device-type-options"
-              required
-              maxLength={50}
-              placeholder="e.g. Laptop"
-              value={form.deviceType}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, deviceType: e.target.value }))
-              }
-              className="ui-input"
-            />
-            <datalist id="device-type-options">
-              {DEVICE_TYPE_SUGGESTIONS.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor="model-name" className="ui-label">
-              Model name <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
-              id="model-name"
-              type="text"
-              required
-              maxLength={100}
-              placeholder="e.g. Dell Latitude 5440"
-              value={form.modelName}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, modelName: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="serial-number" className="ui-label">
-              Serial number
-            </label>
-            <input
-              id="serial-number"
-              type="text"
-              maxLength={100}
-              placeholder="Optional manufacturer S/N"
-              value={form.serialNumber}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, serialNumber: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          {editingAsset?.status === 'IN_USE' ? (
-            <div>
-              <p className="ui-label">Lifecycle status</p>
-              <div className="flex flex-col items-start gap-1">
-                <span
-                  className={`inline-flex h-11 items-center rounded-[10px] border px-3 text-[14px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
-                >
-                  In use
-                </span>
-                <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
-                  Return via Custody to change status.
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label htmlFor="asset-status" className="ui-label">
-                Lifecycle status
-              </label>
-              <select
-                id="asset-status"
-                value={form.status}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    status: e.target.value as AssetStatus,
-                  }))
-                }
-                className="ui-input"
-              >
-                {MANUAL_ASSET_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {STATUS_LABELS[st]}
-                  </option>
-                ))}
-              </select>
-              {!editingAsset && (
-                <p className="mt-1 text-[13px] leading-5 text-[var(--text-secondary)]">
-                  Use Custody checkout to assign an employee and mark it in use.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="sm:col-span-2">
-            <label htmlFor="asset-notes" className="ui-label">
-              Notes
-            </label>
-            <input
-              id="asset-notes"
-              type="text"
-              maxLength={2000}
-              placeholder="Optional condition, charger, or warranty details"
-              value={form.notes}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, notes: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:col-span-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={closeModal}
-              className="ui-btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="ui-btn-primary"
-            >
-              {submitting
-                ? 'Saving...'
-                : editingAsset
-                  ? 'Save changes'
-                  : 'Add asset'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <AssetFormModal
+        open={assetFormOpen}
+        asset={editingAsset}
+        onClose={closeAssetForm}
+        onMutationStart={clearAssetMessages}
+        onSuccess={setSuccessMessage}
+        onDataChanged={onDataChanged}
+      />
 
       <ConfirmDialog
         open={assetToDelete !== null}
@@ -482,7 +211,7 @@ export function AssetManager({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[28px]">
-            All Assets
+            All assets
           </h1>
           <p className="mt-1 text-[15px] leading-[1.55] text-[var(--text-secondary)]">
             Track hardware availability, assigned custodians, and lifecycle
@@ -493,11 +222,11 @@ export function AssetManager({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={openNewModal}
+            onClick={openNewAssetForm}
             className="ui-btn-primary flex-1 sm:flex-initial"
           >
             <PlusIcon className="h-4 w-4" />
-            <span>New Asset</span>
+            <span>New asset</span>
           </button>
         </div>
       </div>
@@ -506,7 +235,7 @@ export function AssetManager({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
+          className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
         >
           <span>{errorMessage}</span>
           <button
@@ -520,7 +249,7 @@ export function AssetManager({
       )}
 
       {activeToast && (
-        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+        <div className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
           <span>{activeToast}</span>
           <button
             type="button"
@@ -616,16 +345,16 @@ export function AssetManager({
                 key={row}
                 className="flex animate-pulse items-center justify-between gap-4 py-4"
               >
-                <div className="h-5 w-24 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="h-5 w-48 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="hidden h-5 w-28 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
-                <div className="h-8 w-28 rounded-[8px] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-24 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-48 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-28 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-8 w-28 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
               </div>
             ))}
           </div>
         ) : filteredAssets.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
               <LaptopIcon className="h-6 w-6" />
             </div>
             <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
@@ -638,17 +367,8 @@ export function AssetManager({
                 ? 'Add your first laptop, monitor, or peripheral to start tracking availability and custody.'
                 : 'No devices match your current search or lifecycle filter.'}
             </p>
-            <div className="mt-5">
-              {assets.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={openNewModal}
-                  className="ui-btn-primary"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                  <span>New Asset</span>
-                </button>
-              ) : (
+            {assets.length > 0 && (
+              <div className="mt-5">
                 <button
                   type="button"
                   onClick={() => {
@@ -659,8 +379,8 @@ export function AssetManager({
                 >
                   Reset filters
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -691,7 +411,7 @@ export function AssetManager({
                       {asset.status === 'IN_USE' ? (
                         <div className="flex shrink-0 flex-col items-start gap-1">
                           <span
-                            className={`inline-flex h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
+                            className={`inline-flex h-11 items-center rounded-[var(--radius-control)] border px-3 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
                           >
                             In use
                           </span>
@@ -710,7 +430,7 @@ export function AssetManager({
                               e.target.value as AssetStatus,
                             )
                           }
-                          className={`h-11 shrink-0 rounded-[9px] border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
+                          className={`h-11 shrink-0 rounded-[var(--radius-control)] border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
                         >
                           {MANUAL_ASSET_STATUSES.map((st) => (
                             <option key={st} value={st}>
@@ -748,7 +468,7 @@ export function AssetManager({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => openEditModal(asset)}
+                        onClick={() => openEditAssetForm(asset)}
                         className="ui-btn-row flex-1"
                       >
                         Edit
@@ -807,7 +527,7 @@ export function AssetManager({
                         </td>
                         <td className="max-w-[180px] truncate px-5 py-4">
                           {asset.assignedEmployeeName ? (
-                            <span className="inline-flex max-w-full items-center truncate rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
+                            <span className="inline-flex max-w-full items-center truncate rounded-[var(--radius-control)] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
                               {asset.assignedEmployeeName}
                             </span>
                           ) : (
@@ -820,7 +540,7 @@ export function AssetManager({
                           {asset.status === 'IN_USE' ? (
                             <div className="flex flex-col items-start gap-1">
                               <span
-                                className={`inline-flex h-8 items-center rounded-[8px] border px-2.5 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
+                                className={`inline-flex h-8 items-center rounded-[var(--radius-control)] border px-2.5 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
                               >
                                 In use
                               </span>
@@ -839,7 +559,7 @@ export function AssetManager({
                                   e.target.value as AssetStatus,
                                 )
                               }
-                              className={`h-8.5 rounded-[8px] border px-2.5 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
+                              className={`h-10 rounded-[var(--radius-control)] border px-2.5 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
                             >
                               {MANUAL_ASSET_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -872,7 +592,7 @@ export function AssetManager({
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => openEditModal(asset)}
+                              onClick={() => openEditAssetForm(asset)}
                               className="ui-btn-row"
                             >
                               Edit

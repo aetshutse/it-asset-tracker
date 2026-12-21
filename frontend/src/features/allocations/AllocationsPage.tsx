@@ -3,12 +3,12 @@ import {
   allocationApi,
   getApiErrorMessage,
   isNetworkError,
-} from '../api/client';
-import type { AllocationResponse } from '../types/api';
-import { getTodaySastIsoDate } from '../utils/date';
-import { CustodyIcon, PlusIcon, SearchIcon } from './Icons';
+} from '../../api/client';
+import type { AllocationResponse } from '../../types/api';
+import { getTodaySastIsoDate } from '../../utils/date';
+import { CustodyIcon, PlusIcon, SearchIcon } from '../../components/ui/Icons';
 
-interface AllocationManagerProps {
+interface AllocationsPageProps {
   allocations: AllocationResponse[];
   loading: boolean;
   externalToast?: string | null;
@@ -18,7 +18,7 @@ interface AllocationManagerProps {
   onNetworkFailure: (message: string) => void;
 }
 
-export function AllocationManager({
+export function AllocationsPage({
   allocations,
   loading,
   externalToast,
@@ -26,7 +26,7 @@ export function AllocationManager({
   onOpenCheckout,
   onDataChanged,
   onNetworkFailure,
-}: AllocationManagerProps) {
+}: AllocationsPageProps) {
   const [viewFilter, setViewFilter] = useState<'ACTIVE' | 'ALL'>('ACTIVE');
   const [searchQuery, setSearchQuery] = useState('');
   const [returningId, setReturningId] = useState<string | null>(null);
@@ -86,7 +86,7 @@ export function AllocationManager({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[28px]">
-            Custody &amp; Checkouts
+            Custody &amp; checkouts
           </h1>
           <p className="mt-1 text-[15px] leading-[1.55] text-[var(--text-secondary)]">
             Issue available devices to employees and process one-click SAST
@@ -107,7 +107,7 @@ export function AllocationManager({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
+          className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
         >
           <span>{errorMessage}</span>
           <button
@@ -121,7 +121,7 @@ export function AllocationManager({
       )}
 
       {activeToast && (
-        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+        <div className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
           <span>{activeToast}</span>
           <button
             type="button"
@@ -162,15 +162,15 @@ export function AllocationManager({
         <div
           role="group"
           aria-label="Allocation view mode"
-          className="inline-flex w-full rounded-[11px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-1 sm:w-auto"
+          className="inline-flex w-full gap-1 sm:w-auto"
         >
           <button
             type="button"
             onClick={() => setViewFilter('ACTIVE')}
-            className={`inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:flex-initial ${
+            className={`inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:h-10 sm:flex-initial ${
               viewFilter === 'ACTIVE'
-                ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
             }`}
           >
             <span>Active checkouts</span>
@@ -179,10 +179,10 @@ export function AllocationManager({
           <button
             type="button"
             onClick={() => setViewFilter('ALL')}
-            className={`inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:flex-initial ${
+            className={`inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-4 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] sm:h-10 sm:flex-initial ${
               viewFilter === 'ALL'
-                ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
             }`}
           >
             <span>All history</span>
@@ -200,16 +200,16 @@ export function AllocationManager({
                 key={row}
                 className="flex animate-pulse items-center justify-between gap-4 py-4"
               >
-                <div className="h-5 w-36 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="h-5 w-44 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="hidden h-5 w-24 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
-                <div className="h-8 w-24 rounded-[8px] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-36 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-44 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-24 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-8 w-24 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
               </div>
             ))}
           </div>
         ) : visibleAllocations.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
               <CustodyIcon className="h-6 w-6" />
             </div>
             <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
@@ -226,8 +226,8 @@ export function AllocationManager({
                   ? 'Every device in your fleet is currently unassigned or in maintenance.'
                   : 'Check out an available device to an employee to start building your custody audit trail.'}
             </p>
-            <div className="mt-5">
-              {searchQuery.trim() ? (
+            {searchQuery.trim() && (
+              <div className="mt-5">
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
@@ -235,17 +235,8 @@ export function AllocationManager({
                 >
                   Clear search
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onOpenCheckout}
-                  className="ui-btn-primary"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                  <span>Check out asset</span>
-                </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -264,11 +255,11 @@ export function AllocationManager({
                         </h3>
                       </div>
                       {isActive ? (
-                        <span className="shrink-0 rounded-[7px] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)]">
+                        <span className="shrink-0 rounded-[var(--radius-control)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)]">
                           In custody
                         </span>
                       ) : (
-                        <span className="shrink-0 rounded-[7px] bg-[var(--bg-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
+                        <span className="shrink-0 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] tabular-nums">
                           Returned {alloc.returnDate}
                         </span>
                       )}
@@ -298,7 +289,7 @@ export function AllocationManager({
                           type="button"
                           disabled={isReturning}
                           onClick={() => void handleOneClickReturn(alloc)}
-                          className="inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-[var(--status-success-solid)] px-4 text-[14px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:opacity-50"
+                          className="inline-flex h-11 w-full items-center justify-center rounded-[var(--radius-control)] bg-[var(--status-success-solid)] px-4 text-[14px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:opacity-50 sm:h-10"
                         >
                           {isReturning ? 'Returning...' : 'Return asset'}
                         </button>
@@ -350,11 +341,11 @@ export function AllocationManager({
                         </td>
                         <td className="px-5 py-4 whitespace-nowrap">
                           {isActive ? (
-                            <span className="inline-flex items-center rounded-[7px] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
+                            <span className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)]">
                               In custody
                             </span>
                           ) : (
-                            <span className="inline-flex items-center rounded-[7px] bg-[var(--bg-subtle)] px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
+                            <span className="inline-flex items-center rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] tabular-nums">
                               Returned {alloc.returnDate}
                             </span>
                           )}
@@ -373,7 +364,7 @@ export function AllocationManager({
                               type="button"
                               disabled={isReturning}
                               onClick={() => void handleOneClickReturn(alloc)}
-                              className="inline-flex min-h-8.5 items-center justify-center rounded-[8px] bg-[var(--status-success-solid)] px-3.5 text-[13px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex min-h-10 items-center justify-center rounded-[var(--radius-control)] bg-[var(--status-success-solid)] px-3.5 text-[13px] font-semibold text-white transition-colors duration-150 ease-out hover:bg-[var(--status-success)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {isReturning ? 'Returning...' : 'Return asset'}
                             </button>

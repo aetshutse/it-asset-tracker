@@ -3,14 +3,14 @@ import type { FormEvent } from 'react';
 import {
   allocationApi,
   getApiErrorMessage,
-} from '../api/client';
+} from '../../api/client';
 import type {
   AllocationResponse,
   AssetResponse,
   EmployeeResponse,
-} from '../types/api';
-import { getTodaySastIsoDate } from '../utils/date';
-import { Modal } from './Modal';
+} from '../../types/api';
+import { getTodaySastIsoDate } from '../../utils/date';
+import { Modal } from '../../components/ui/Modal';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -87,7 +87,7 @@ export function CheckoutModal({
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
+          className="mb-4 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
         >
           {errorMessage}
         </div>
@@ -95,7 +95,7 @@ export function CheckoutModal({
 
       {!canCheckout ? (
         <div className="space-y-4">
-          <div className="rounded-[10px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-3.5 text-[14px] leading-[1.55] text-[var(--status-warning)]">
+          <div className="rounded-[var(--radius-card)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-3.5 text-[14px] leading-[1.55] text-[var(--status-warning)]">
             {availableAssets.length === 0 && employees.length === 0
               ? 'You need at least one available asset and one employee before recording a checkout.'
               : availableAssets.length === 0

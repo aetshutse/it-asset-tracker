@@ -121,7 +121,7 @@
 
   @media (min-width: 640px) {
     .ui-input {
-      height: 2.625rem; /* 42px relaxed desktop control height */
+      height: 2.5rem;
       font-size: 0.9375rem;
     }
   }
@@ -167,7 +167,7 @@
 
   @media (min-width: 640px) {
     .ui-btn-primary {
-      height: 2.625rem;
+      height: 2.5rem;
     }
   }
 
@@ -210,7 +210,7 @@
 
   @media (min-width: 640px) {
     .ui-btn-accent-outline {
-      height: 2.625rem;
+      height: 2.5rem;
     }
   }
 
@@ -250,7 +250,7 @@
 
   @media (min-width: 640px) {
     .ui-btn-secondary {
-      height: 2.625rem;
+      height: 2.5rem;
     }
   }
 
@@ -292,7 +292,7 @@
 
   @media (min-width: 640px) {
     .ui-btn-danger {
-      height: 2.625rem;
+      height: 2.5rem;
     }
   }
 
@@ -321,7 +321,7 @@
     color: var(--text-primary);
     background-color: var(--bg-surface);
     border: 1px solid var(--border-muted);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     transition:
       background-color 140ms ease-out,
       border-color 140ms ease-out;
@@ -329,7 +329,7 @@
 
   @media (min-width: 768px) {
     .ui-btn-row {
-      min-height: 2.125rem;
+      min-height: 2.5rem;
     }
   }
 
@@ -359,7 +359,7 @@
     color: var(--accent-primary);
     background-color: var(--bg-surface);
     border: 1px solid var(--accent-border);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     transition:
       background-color 140ms ease-out,
       border-color 140ms ease-out;
@@ -367,7 +367,7 @@
 
   @media (min-width: 768px) {
     .ui-btn-row-accent {
-      min-height: 2.125rem;
+      min-height: 2.5rem;
     }
   }
 
@@ -392,7 +392,7 @@
     color: var(--status-danger);
     background-color: var(--bg-surface);
     border: 1px solid var(--border-muted);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     transition:
       background-color 140ms ease-out,
       border-color 140ms ease-out,
@@ -401,7 +401,7 @@
 
   @media (min-width: 768px) {
     .ui-btn-row-danger {
-      min-height: 2.125rem;
+      min-height: 2.5rem;
     }
   }
 
@@ -429,7 +429,7 @@
     font-weight: 600;
     color: var(--text-primary);
     background-color: var(--bg-subtle);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     font-variant-numeric: tabular-nums;
   }
 }

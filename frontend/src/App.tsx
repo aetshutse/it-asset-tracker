@@ -5,16 +5,16 @@ import {
   employeeApi,
   getApiErrorMessage,
 } from './api/client';
-import { AllocationManager } from './components/AllocationManager';
-import { AssetManager } from './components/AssetManager';
-import { CheckoutModal } from './components/CheckoutModal';
-import { EmployeeManager } from './components/EmployeeManager';
+import { AllocationsPage } from './features/allocations/AllocationsPage';
+import { CheckoutModal } from './features/allocations/CheckoutModal';
+import { AssetsPage } from './features/assets/AssetsPage';
+import { EmployeesPage } from './features/employees/EmployeesPage';
 import {
   CustodyIcon,
   LaptopIcon,
   RefreshIcon,
   UsersIcon,
-} from './components/Icons';
+} from './components/ui/Icons';
 import type {
   AllocationResponse,
   AssetResponse,
@@ -93,14 +93,14 @@ export function App() {
   }> = [
     {
       key: 'assets',
-      label: 'All Assets',
+      label: 'All assets',
       shortLabel: 'Assets',
       badge: String(totalAssets),
       icon: LaptopIcon,
     },
     {
       key: 'allocations',
-      label: 'Custody & Checkouts',
+      label: 'Custody & checkouts',
       shortLabel: 'Custody',
       badge: `${activeAllocationsCount} active`,
       icon: CustodyIcon,
@@ -127,7 +127,7 @@ export function App() {
 
       {/* Sticky Top Utility Bar (Clean White Surface) */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="flex h-15 items-center justify-between gap-4 px-4 sm:px-6 lg:px-7">
+        <div className="flex h-12 items-center justify-between gap-4 px-4 sm:px-6 lg:px-7">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/logo.png"
@@ -150,7 +150,7 @@ export function App() {
               aria-label="Refresh workspace data"
               className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-muted)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 sm:h-10"
             >
-              <RefreshIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <RefreshIcon className="h-4 w-4 text-[var(--text-secondary)]" />
               <span>{loading ? 'Syncing...' : 'Refresh'}</span>
             </button>
           </div>
@@ -159,7 +159,7 @@ export function App() {
         {/* Mobile & Tablet Segmented Switcher (< 1024px) */}
         <nav
           aria-label="Workspace navigation"
-          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 lg:hidden"
+          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 lg:hidden"
         >
           <div className="grid grid-cols-3 gap-1 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-1">
             {navItems.map((item) => {
@@ -215,7 +215,7 @@ export function App() {
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="h-4.5 w-4.5 shrink-0" />
+                      <Icon className="h-5 w-5 shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </span>
                     <span
@@ -264,7 +264,7 @@ export function App() {
             )}
 
             {activeSection === 'assets' && (
-              <AssetManager
+              <AssetsPage
                 assets={assets}
                 loading={loading}
                 externalToast={checkoutToast}
@@ -276,7 +276,7 @@ export function App() {
             )}
 
             {activeSection === 'allocations' && (
-              <AllocationManager
+              <AllocationsPage
                 allocations={allocations}
                 loading={loading}
                 externalToast={checkoutToast}
@@ -288,7 +288,7 @@ export function App() {
             )}
 
             {activeSection === 'employees' && (
-              <EmployeeManager
+              <EmployeesPage
                 employees={employees}
                 assets={assets}
                 loading={loading}

@@ -32,7 +32,7 @@
 4. [Deep Dive — React + TypeScript + Tailwind CSS v4 Frontend](#4-deep-dive--react--typescript--tailwind-css-v4-frontend)
    - [4.1 Frontend Tooling, Strict TypeScript & Windows 11 Rollup Setup](#41-frontend-tooling-strict-typescript--windows-11-rollup-setup)
    - [4.2 Typed API Layer (`types/api.ts` & `api/client.ts`)](#42-typed-api-layer-typesapits--apiclientts)
-   - [4.3 UI Components & UX Engineering (`App.tsx`, `AssetManager`, `AllocationManager`, `EmployeeManager`)](#43-ui-components--ux-engineering-apptsx-assetmanager-allocationmanager-employeemanager)
+   - [4.3 UI Components & UX Engineering (Workspace, Feature Pages & Shared UI)](#43-ui-components--ux-engineering-workspace-feature-pages--shared-ui)
 5. [Repository Structure & Developer Runbook](#5-repository-structure--developer-runbook)
 6. [Future Production Roadmap](#6-future-production-roadmap)
 
@@ -64,7 +64,7 @@ The modernized full-stack architecture replaces that desktop client with a **Spr
 | **Step 6** | Business Logic | `@Transactional` `EmployeeService`, `AssetService`, and `AllocationService` enforcing atomic checkouts, returns, and delete guards. |
 | **Step 7** | HTTP & OpenAPI | `CorsConfig`, `EmployeeController`, `AssetController`, `AllocationController`, `/swagger-ui.html`, and `@Transactional` `ApiIntegrationTests`. |
 | **Step 8** | Frontend Foundation | Vite 7 (`@rollup/wasm-node`), Tailwind CSS v4, strict TypeScript, `src/types/api.ts`, and centralized Axios `src/api/client.ts`. |
-| **Step 9** | Frontend UI | `App.tsx` (KPI summary bar + connection retry banner + tabs), `AssetManager.tsx`, `AllocationManager.tsx` (SAST dates + 1-click return), `EmployeeManager.tsx`. |
+| **Step 9** | Frontend UI | `App.tsx` (workspace navigation + connection warning), feature pages for assets, allocations, and employees, shared dialogs and form modals. |
 | **Step 10** | Cleanup & Docs | Removed legacy Swing root files from `main`, hardened `.gitignore`, completed `README.md`, and passed full Git history secret audit. |
 
 ### 1.3 Non-Negotiable Engineering Rules
@@ -84,11 +84,21 @@ The modernized full-stack architecture replaces that desktop client with a **Spr
 ```mermaid
 flowchart LR
     subgraph Browser ["Frontend — React 19 + TypeScript + Vite 7 (Port 5173)"]
-        APP["App.tsx (KPI Bar + Connection Banner)"]
-        MGR["AssetManager / AllocationManager / EmployeeManager"]
+        APP["App.tsx (Workspace + Connection Banner)"]
+        ASSETS["Assets Page + Asset Form"]
+        ALLOCATIONS["Allocations Page + Checkout Form"]
+        EMPLOYEES["Employees Page + Employee Form"]
+        UI["Shared UI Components"]
         AX["Axios Client (src/api/client.ts)"]
-        APP --> MGR
-        MGR --> AX
+        APP --> ASSETS
+        APP --> ALLOCATIONS
+        APP --> EMPLOYEES
+        ASSETS --> UI
+        ALLOCATIONS --> UI
+        EMPLOYEES --> UI
+        ASSETS --> AX
+        ALLOCATIONS --> AX
+        EMPLOYEES --> AX
     end
 
     subgraph Spring ["Backend — Spring Boot 4.2.1 + Java 21 (Port 8080)"]
@@ -364,28 +374,30 @@ Dependencies flow strictly in one direction:
   - Exports typed `employeeApi`, `assetApi`, and `allocationApi` modules.
   - Exports `isNetworkError(error)` (true when Axios receives no HTTP response because `localhost:8080` is down) and `getApiErrorMessage(error)` (joins field-level `ApiErrorResponse.errors` or returns `ApiErrorResponse.message`).
 
-### 4.3 UI Components & UX Engineering (`App.tsx`, `AssetManager`, `AllocationManager`, `EmployeeManager`)
+### 4.3 UI Components & UX Engineering (Workspace, Feature Pages & Shared UI)
 
-1. **`frontend/src/App.tsx` (Dashboard Coordinator):**
+1. **`frontend/src/App.tsx` (Workspace Coordinator):**
    - Loads `assets`, `allocations`, and `employees` concurrently via `Promise.all([assetApi.list(), allocationApi.list(false), employeeApi.list()])`.
-   - Renders an amber **Backend API Connection Warning** banner with a one-click **Retry** button whenever initial load or any child mutation hits a network failure.
-   - Computes live counts for the 5-card **Status KPI Summary Bar** (`Total Assets`, `Available`, `In Use`, `Maintenance`, `Retired`) and tab badges (`Assets`, `Allocations (N active)`, `Employees`).
-2. **`frontend/src/components/AssetManager.tsx`:**
-   - Combined Register / Edit form with `<datalist>` device-type suggestions (`Laptop`, `Monitor`, `Docking Station`, etc.); disables `IN_USE` when registering a new asset so users are guided to the Allocations workflow.
-   - Client-side status filter pills (`All`, `Available`, `In Use`, `Maintenance`, `Retired`) + instant search across asset tag, device type, model, serial number, and active assignee name (keeping full `assets` in `App.tsx` so top KPI cards always reflect total inventory).
-   - Controlled **inline status `<select>`** in every table row wired to `PATCH /api/v1/assets/{id}/status`. Because `<select value={asset.status}>` is controlled by server state, attempting an illegal transition (like flipping an `IN_USE` laptop to `AVAILABLE` without returning it) displays the backend's exact `409 Conflict` alert banner and snaps the dropdown cleanly back to `In Use`.
-3. **`frontend/src/components/AllocationManager.tsx`:**
+   - Provides workspace navigation, the shared backend connection warning with retry, and a checkout modal available from both Assets and Custody.
+2. **`frontend/src/features/assets/AssetsPage.tsx` and `AssetFormModal.tsx`:**
+   - Shows a compact inventory status summary and keyword/status filters; search covers asset tag, device type, model, serial number, and custodian.
+   - The add/edit form includes device-type suggestions. `IN_USE` is read-only and can only be changed through checkout/return; manual status choices exclude it.
+   - Inline status changes use `PATCH /api/v1/assets/{id}/status` and display API errors in the page alert.
+3. **`frontend/src/features/allocations/AllocationsPage.tsx` and `CheckoutModal.tsx`:**
    - **`getTodaySastIsoDate()`:** Uses `Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', ... }).formatToParts(new Date())` so the checkout date picker and one-click return payload always default to today's South African calendar date—even between midnight and `02:00` SAST when UTC is still on the previous day.
    - **Checkout Form:** Filters the asset selector strictly to `AVAILABLE` assets and displays contextual guidance if no available assets or employees exist yet.
    - **Custody Log Table:** Toggles between `Active Checkouts` and `Full History`, with a per-row loading-guarded **Return** button (`PATCH /api/v1/allocations/{id}/return`) that frees the asset back to `AVAILABLE` in one click.
-4. **`frontend/src/components/EmployeeManager.tsx`:**
-   - Combined Add / Edit form + live search across name, email, and department + confirmed Delete action that surfaces `409 Conflict` protection alerts when an employee has custody records.
+4. **`frontend/src/features/employees/EmployeesPage.tsx` and `EmployeeFormModal.tsx`:**
+   - Provides live search across name, email, and department, active assignment counts, and a separate add/edit form.
+   - Employee deletion is confirmed and surfaces `409 Conflict` protection alerts when an employee has custody records.
+5. **`frontend/src/components/ui/`:**
+   - Contains shared `Modal`, `ConfirmDialog`, and icon components. The modal manages keyboard focus, traps Tab navigation, closes on Escape when idle, and restores focus on close.
 
 ---
 
 ## 5. Repository Structure & Developer Runbook
 
-### Final Clean Repository Layout (`59` Tracked Files)
+### Repository Layout
 
 ```text
 it-asset-tracker/
@@ -429,9 +441,21 @@ it-asset-tracker/
         ├── api/
         │   └── client.ts             # Centralized Axios client & error helpers
         ├── components/
-        │   ├── AllocationManager.tsx
-        │   ├── AssetManager.tsx
-        │   └── EmployeeManager.tsx
+        │   └── ui/
+        │       ├── ConfirmDialog.tsx
+        │       ├── Icons.tsx
+        │       └── Modal.tsx
+        ├── features/
+        │   ├── allocations/
+        │   │   ├── AllocationsPage.tsx
+        │   │   └── CheckoutModal.tsx
+        │   ├── assets/
+        │   │   ├── AssetFormModal.tsx
+        │   │   ├── AssetsPage.tsx
+        │   │   └── assetStatus.ts
+        │   └── employees/
+        │       ├── EmployeeFormModal.tsx
+        │       └── EmployeesPage.tsx
         └── types/
             └── api.ts                # TypeScript mirrors of Java record DTOs
 ```

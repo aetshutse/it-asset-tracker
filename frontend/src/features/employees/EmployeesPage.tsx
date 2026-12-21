@@ -1,20 +1,18 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import {
   employeeApi,
   getApiErrorMessage,
   isNetworkError,
-} from '../api/client';
+} from '../../api/client';
 import type {
   AssetResponse,
-  EmployeeRequest,
   EmployeeResponse,
-} from '../types/api';
-import { ConfirmDialog } from './ConfirmDialog';
-import { PlusIcon, SearchIcon, UsersIcon } from './Icons';
-import { Modal } from './Modal';
+} from '../../types/api';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { PlusIcon, SearchIcon, UsersIcon } from '../../components/ui/Icons';
+import { EmployeeFormModal } from './EmployeeFormModal';
 
-interface EmployeeManagerProps {
+interface EmployeesPageProps {
   employees: EmployeeResponse[];
   assets: AssetResponse[];
   loading: boolean;
@@ -22,33 +20,18 @@ interface EmployeeManagerProps {
   onNetworkFailure: (message: string) => void;
 }
 
-interface EmployeeFormState {
-  fullName: string;
-  department: string;
-  email: string;
-}
-
-const INITIAL_FORM: EmployeeFormState = {
-  fullName: '',
-  department: '',
-  email: '',
-};
-
-export function EmployeeManager({
+export function EmployeesPage({
   employees,
   assets,
   loading,
   onDataChanged,
   onNetworkFailure,
-}: EmployeeManagerProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+}: EmployeesPageProps) {
+  const [employeeFormOpen, setEmployeeFormOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] =
     useState<EmployeeResponse | null>(null);
-  const [form, setForm] = useState<EmployeeFormState>(INITIAL_FORM);
-  const [formError, setFormError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [employeeToDelete, setEmployeeToDelete] =
     useState<EmployeeResponse | null>(null);
@@ -78,59 +61,24 @@ export function EmployeeManager({
     );
   });
 
-  function openNewModal() {
+  function openNewEmployeeForm() {
     setEditingEmployee(null);
-    setForm(INITIAL_FORM);
-    setFormError(null);
-    setIsModalOpen(true);
+    setEmployeeFormOpen(true);
   }
 
-  function openEditModal(employee: EmployeeResponse) {
+  function openEditEmployeeForm(employee: EmployeeResponse) {
     setEditingEmployee(employee);
-    setForm({
-      fullName: employee.fullName,
-      department: employee.department ?? '',
-      email: employee.email,
-    });
-    setFormError(null);
-    setIsModalOpen(true);
+    setEmployeeFormOpen(true);
   }
 
-  function closeModal() {
-    setIsModalOpen(false);
+  function closeEmployeeForm() {
+    setEmployeeFormOpen(false);
     setEditingEmployee(null);
-    setFormError(null);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
+  function clearEmployeeMessages() {
     setErrorMessage(null);
     setSuccessMessage(null);
-    setSubmitting(true);
-
-    const payload: EmployeeRequest = {
-      fullName: form.fullName.trim(),
-      department: form.department.trim() || null,
-      email: form.email.trim(),
-    };
-
-    try {
-      if (editingEmployee) {
-        const updated = await employeeApi.update(editingEmployee.id, payload);
-        setSuccessMessage(`Saved changes to ${updated.fullName}.`);
-      } else {
-        const created = await employeeApi.create(payload);
-        setSuccessMessage(`Added ${created.fullName} to the directory.`);
-      }
-      closeModal();
-      await onDataChanged();
-    } catch (err: unknown) {
-      const msg = getApiErrorMessage(err, 'Could not save employee.');
-      setFormError(msg);
-    } finally {
-      setSubmitting(false);
-    }
   }
 
   async function confirmDelete() {
@@ -161,101 +109,14 @@ export function EmployeeManager({
 
   return (
     <div className="space-y-6">
-      {/* Add / Edit Employee Modal */}
-      <Modal
-        open={isModalOpen}
-        title={editingEmployee ? 'Edit employee' : 'New employee'}
-        subtitle="Team members with active or historical hardware allocations are protected from deletion."
-        busy={submitting}
-        onClose={closeModal}
-      >
-        {formError && (
-          <div
-            role="alert"
-            className="mb-4 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3 text-[14px] text-[var(--status-danger)]"
-          >
-            {formError}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="employee-name" className="ui-label">
-              Full name <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
-              id="employee-name"
-              type="text"
-              required
-              maxLength={100}
-              placeholder="e.g. Thandi Mokoena"
-              value={form.fullName}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, fullName: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="employee-email" className="ui-label">
-              Email address{' '}
-              <span className="text-[var(--status-danger)]">*</span>
-            </label>
-            <input
-              id="employee-email"
-              type="email"
-              required
-              maxLength={100}
-              placeholder="thandi.mokoena@company.co.za"
-              value={form.email}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, email: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="employee-department" className="ui-label">
-              Department
-            </label>
-            <input
-              id="employee-department"
-              type="text"
-              maxLength={50}
-              placeholder="e.g. Engineering"
-              value={form.department}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, department: e.target.value }))
-              }
-              className="ui-input"
-            />
-          </div>
-
-          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={closeModal}
-              className="ui-btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="ui-btn-primary"
-            >
-              {submitting
-                ? 'Saving...'
-                : editingEmployee
-                  ? 'Save changes'
-                  : 'Add employee'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <EmployeeFormModal
+        open={employeeFormOpen}
+        employee={editingEmployee}
+        onClose={closeEmployeeForm}
+        onMutationStart={clearEmployeeMessages}
+        onSuccess={setSuccessMessage}
+        onDataChanged={onDataChanged}
+      />
 
       <ConfirmDialog
         open={employeeToDelete !== null}
@@ -289,18 +150,18 @@ export function EmployeeManager({
 
         <button
           type="button"
-          onClick={openNewModal}
+          onClick={openNewEmployeeForm}
           className="ui-btn-primary w-full sm:w-auto"
         >
           <PlusIcon className="h-4 w-4" />
-          <span>New Employee</span>
+          <span>New employee</span>
         </button>
       </div>
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
+          className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-danger)]"
         >
           <span>{errorMessage}</span>
           <button
@@ -314,7 +175,7 @@ export function EmployeeManager({
       )}
 
       {successMessage && (
-        <div className="flex items-start justify-between gap-4 rounded-[12px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
+        <div className="flex items-start justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-4 py-3.5 text-[14px] leading-[1.5] text-[var(--status-success)]">
           <span>{successMessage}</span>
           <button
             type="button"
@@ -353,16 +214,16 @@ export function EmployeeManager({
                 key={row}
                 className="flex animate-pulse items-center justify-between gap-4 py-4"
               >
-                <div className="h-5 w-36 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="hidden h-5 w-28 rounded-[6px] bg-[var(--bg-subtle)] sm:block" />
-                <div className="h-5 w-48 rounded-[6px] bg-[var(--bg-subtle)]" />
-                <div className="h-8 w-24 rounded-[8px] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-36 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="hidden h-5 w-28 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] sm:block" />
+                <div className="h-5 w-48 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
+                <div className="h-8 w-24 rounded-[var(--radius-control)] bg-[var(--bg-subtle)]" />
               </div>
             ))}
           </div>
         ) : filteredEmployees.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] text-[var(--accent-primary)]">
               <UsersIcon className="h-6 w-6" />
             </div>
             <h3 className="mt-4 text-[17px] font-bold text-[var(--text-primary)]">
@@ -375,17 +236,8 @@ export function EmployeeManager({
                 ? 'Register your team members so you can assign laptops and track hardware custody.'
                 : 'No directory entries match your search terms.'}
             </p>
-            <div className="mt-5">
-              {employees.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={openNewModal}
-                  className="ui-btn-primary"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                  <span>New Employee</span>
-                </button>
-              ) : (
+            {employees.length > 0 && (
+              <div className="mt-5">
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
@@ -393,8 +245,8 @@ export function EmployeeManager({
                 >
                   Clear search
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -422,7 +274,7 @@ export function EmployeeManager({
                       </div>
 
                       {activeDevices > 0 && (
-                        <span className="shrink-0 rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)] tabular-nums">
+                        <span className="shrink-0 rounded-[var(--radius-control)] bg-[var(--accent-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-info)] tabular-nums">
                           {activeDevices}{' '}
                           {activeDevices === 1 ? 'device' : 'devices'}
                         </span>
@@ -433,7 +285,7 @@ export function EmployeeManager({
                       <button
                         type="button"
                         disabled={isDeleting}
-                        onClick={() => openEditModal(emp)}
+                        onClick={() => openEditEmployeeForm(emp)}
                         className="ui-btn-row flex-1"
                       >
                         Edit
@@ -487,7 +339,7 @@ export function EmployeeManager({
                         </td>
                         <td className="px-5 py-4 whitespace-nowrap">
                           {activeDevices > 0 ? (
-                            <span className="inline-flex items-center rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)] tabular-nums">
+                            <span className="inline-flex items-center rounded-[var(--radius-control)] bg-[var(--accent-soft)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-info)] tabular-nums">
                               {activeDevices}{' '}
                               {activeDevices === 1 ? 'device' : 'devices'}
                             </span>
@@ -502,7 +354,7 @@ export function EmployeeManager({
                             <button
                               type="button"
                               disabled={isDeleting}
-                              onClick={() => openEditModal(emp)}
+                              onClick={() => openEditEmployeeForm(emp)}
                               className="ui-btn-row"
                             >
                               Edit
