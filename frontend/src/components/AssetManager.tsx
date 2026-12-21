@@ -39,7 +39,7 @@ const STATUS_LABELS: Record<AssetStatus, string> = {
   RETIRED: 'Retired',
 };
 
-const STATUS_SELECT_STYLES: Record<AssetStatus, string> = {
+const STATUS_TONE_STYLES: Record<AssetStatus, string> = {
   AVAILABLE:
     'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success)]',
   IN_USE:
@@ -49,6 +49,10 @@ const STATUS_SELECT_STYLES: Record<AssetStatus, string> = {
   RETIRED:
     'border-[var(--border-muted)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
 };
+
+const MANUAL_ASSET_STATUSES = ASSET_STATUSES.filter(
+  (status) => status !== 'IN_USE',
+);
 
 interface AssetFormState {
   assetTag: string;
@@ -372,33 +376,49 @@ export function AssetManager({
             />
           </div>
 
-          <div>
-            <label htmlFor="asset-status" className="ui-label">
-              Lifecycle status
-            </label>
-            <select
-              id="asset-status"
-              value={form.status}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  status: e.target.value as AssetStatus,
-                }))
-              }
-              className="ui-input"
-            >
-              {ASSET_STATUSES.map((st) => (
-                <option
-                  key={st}
-                  value={st}
-                  disabled={!editingAsset && st === 'IN_USE'}
+          {editingAsset?.status === 'IN_USE' ? (
+            <div>
+              <p className="ui-label">Lifecycle status</p>
+              <div className="flex flex-col items-start gap-1">
+                <span
+                  className={`inline-flex h-11 items-center rounded-[10px] border px-3 text-[14px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
                 >
-                  {STATUS_LABELS[st]}
-                  {!editingAsset && st === 'IN_USE' ? ' (via Checkout)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+                  In use
+                </span>
+                <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
+                  Return via Custody to change status.
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="asset-status" className="ui-label">
+                Lifecycle status
+              </label>
+              <select
+                id="asset-status"
+                value={form.status}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    status: e.target.value as AssetStatus,
+                  }))
+                }
+                className="ui-input"
+              >
+                {MANUAL_ASSET_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {STATUS_LABELS[st]}
+                  </option>
+                ))}
+              </select>
+              {!editingAsset && (
+                <p className="mt-1 text-[13px] leading-5 text-[var(--text-secondary)]">
+                  Use Custody checkout to assign an employee and mark it in use.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="sm:col-span-2">
             <label htmlFor="asset-notes" className="ui-label">
@@ -669,24 +689,37 @@ export function AssetManager({
                         )}
                       </div>
 
-                      <select
-                        aria-label={`Status for ${asset.assetTag}`}
-                        value={asset.status}
-                        disabled={isBusy}
-                        onChange={(e) =>
-                          void handleInlineStatusChange(
-                            asset,
-                            e.target.value as AssetStatus,
-                          )
-                        }
-                        className={`h-11 shrink-0 rounded-[9px] border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_SELECT_STYLES[asset.status]}`}
-                      >
-                        {ASSET_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
+                      {asset.status === 'IN_USE' ? (
+                        <div className="flex shrink-0 flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
+                          >
+                            In use
+                          </span>
+                          <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
+                            Return via Custody
+                          </span>
+                        </div>
+                      ) : (
+                        <select
+                          aria-label={`Status for ${asset.assetTag}`}
+                          value={asset.status}
+                          disabled={isBusy}
+                          onChange={(e) =>
+                            void handleInlineStatusChange(
+                              asset,
+                              e.target.value as AssetStatus,
+                            )
+                          }
+                          className={`h-11 shrink-0 rounded-[9px] border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
+                        >
+                          {MANUAL_ASSET_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <div className="text-[14px] text-[var(--text-secondary)]">
@@ -785,24 +818,37 @@ export function AssetManager({
                           )}
                         </td>
                         <td className="px-5 py-4 whitespace-nowrap">
-                          <select
-                            aria-label={`Status for ${asset.assetTag}`}
-                            value={asset.status}
-                            disabled={isBusy}
-                            onChange={(e) =>
-                              void handleInlineStatusChange(
-                                asset,
-                                e.target.value as AssetStatus,
-                              )
-                            }
-                            className={`h-8.5 rounded-[8px] border px-2.5 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_SELECT_STYLES[asset.status]}`}
-                          >
-                            {ASSET_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {STATUS_LABELS[st]}
-                              </option>
-                            ))}
-                          </select>
+                          {asset.status === 'IN_USE' ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <span
+                                className={`inline-flex h-8 items-center rounded-[8px] border px-2.5 text-[13px] font-semibold ${STATUS_TONE_STYLES.IN_USE}`}
+                              >
+                                In use
+                              </span>
+                              <span className="text-[13px] leading-5 text-[var(--text-secondary)]">
+                                Return via Custody
+                              </span>
+                            </div>
+                          ) : (
+                            <select
+                              aria-label={`Status for ${asset.assetTag}`}
+                              value={asset.status}
+                              disabled={isBusy}
+                              onChange={(e) =>
+                                void handleInlineStatusChange(
+                                  asset,
+                                  e.target.value as AssetStatus,
+                                )
+                              }
+                              className={`h-8.5 rounded-[8px] border px-2.5 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${STATUS_TONE_STYLES[asset.status]}`}
+                            >
+                              {MANUAL_ASSET_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {STATUS_LABELS[st]}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </td>
                         <td
                           className="max-w-[210px] truncate px-5 py-4 text-[var(--text-secondary)]"
