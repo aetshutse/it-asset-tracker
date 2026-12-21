@@ -150,12 +150,6 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-4">
-            <p className="hidden text-[13px] font-medium text-[var(--text-secondary)] tabular-nums sm:block">
-              {totalAssets} {totalAssets === 1 ? 'asset' : 'assets'} &middot;{' '}
-              {activeAllocationsCount} in custody &middot; {employees.length}{' '}
-              {employees.length === 1 ? 'employee' : 'employees'}
-            </p>
-
             <button
               type="button"
               onClick={() => void loadAllData()}
