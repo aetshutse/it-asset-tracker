@@ -5,13 +5,10 @@ import { ASSET_STATUSES } from '../types/api';
 import type { AssetRequest, AssetResponse, AssetStatus } from '../types/api';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
-  ArchiveIcon,
-  CheckCircleIcon,
   CustodyIcon,
   LaptopIcon,
   PlusIcon,
   SearchIcon,
-  WrenchIcon,
 } from './Icons';
 import { Modal } from './Modal';
 
@@ -104,53 +101,31 @@ export function AssetManager({
   ).length;
   const retiredCount = assets.filter((a) => a.status === 'RETIRED').length;
 
-  const kpiCards: Array<{
-    key: 'ALL' | AssetStatus;
-    label: string;
-    count: number;
-    iconBg: string;
-    iconColor: string;
-    icon: typeof LaptopIcon;
-  }> = [
+  const statusSummary: Array<{ key: string; label: string; count: number }> = [
     {
       key: 'ALL',
       label: 'Total assets',
       count: totalCount,
-      iconBg: 'bg-[var(--bg-subtle)]',
-      iconColor: 'text-[var(--text-primary)]',
-      icon: LaptopIcon,
     },
     {
       key: 'AVAILABLE',
       label: 'Available',
       count: availableCount,
-      iconBg: 'bg-[var(--status-success-bg)]',
-      iconColor: 'text-[var(--status-success-solid)]',
-      icon: CheckCircleIcon,
     },
     {
       key: 'IN_USE',
       label: 'In use',
       count: inUseCount,
-      iconBg: 'bg-[var(--accent-soft)]',
-      iconColor: 'text-[var(--accent-primary)]',
-      icon: CustodyIcon,
     },
     {
       key: 'MAINTENANCE',
       label: 'Maintenance',
       count: maintenanceCount,
-      iconBg: 'bg-[var(--status-warning-bg)]',
-      iconColor: 'text-[var(--status-warning)]',
-      icon: WrenchIcon,
     },
     {
       key: 'RETIRED',
       label: 'Retired',
       count: retiredCount,
-      iconBg: 'bg-[var(--bg-subtle)]',
-      iconColor: 'text-[var(--text-secondary)]',
-      icon: ArchiveIcon,
     },
   ];
 
@@ -550,51 +525,31 @@ export function AssetManager({
         </div>
       )}
 
-      {/* Interactive KPI Filter Cards */}
+      {/* Quiet status summary; filtering is handled by the controls below */}
       <section
         aria-label="Asset status summary"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+        aria-busy={loading && assets.length === 0}
+        className="border-y border-[var(--border-subtle)] py-3"
       >
-        {kpiCards.map((card, index) => {
-          const Icon = card.icon;
-          const isSelected = statusFilter === card.key;
-          return (
-            <button
-              key={card.key}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => setStatusFilter(card.key)}
-              className={`ui-card flex items-center gap-3.5 p-4 text-left transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
-                index === 4 ? 'col-span-2 sm:col-span-1' : ''
-              } ${
-                isSelected
-                  ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-soft)]'
-                  : 'hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] ${card.iconBg} ${card.iconColor}`}
-              >
-                <Icon className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-medium text-[var(--text-secondary)]">
-                  {card.label}
-                </span>
+        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+          {statusSummary.map((item) => (
+            <div key={item.key} className="flex items-baseline gap-1.5">
+              <dt className="text-[13px] font-medium text-[var(--text-secondary)]">
+                {item.label}
+              </dt>
+              <dd className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">
                 {loading && assets.length === 0 ? (
-                  <span className="mt-1 block h-6 w-10 animate-pulse rounded bg-[var(--bg-subtle)]" />
-                ) : (
                   <span
-                    className="block text-[22px] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--text-primary)] tabular-nums"
-                    style={{ fontFamily: 'var(--font-heading)' }}
-                  >
-                    {card.count}
-                  </span>
+                    aria-hidden="true"
+                    className="inline-block h-4 w-5 animate-pulse rounded bg-[var(--bg-subtle)] align-middle"
+                  />
+                ) : (
+                  item.count
                 )}
-              </span>
-            </button>
-          );
-        })}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {/* Clean Labeled Filter Row (Notes-Style Relaxed Filter Layout) */}
