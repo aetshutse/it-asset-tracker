@@ -148,7 +148,7 @@ export function App() {
               onClick={() => void loadAllData()}
               disabled={loading}
               aria-label="Refresh workspace data"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[var(--border-muted)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50"
+              className="inline-flex h-11 items-center gap-1.5 rounded-[9px] border border-[var(--border-muted)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 sm:h-10"
             >
               <RefreshIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
               <span>{loading ? 'Syncing...' : 'Refresh'}</span>
