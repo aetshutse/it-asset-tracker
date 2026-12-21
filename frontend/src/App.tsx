@@ -148,7 +148,7 @@ export function App() {
               onClick={() => void loadAllData()}
               disabled={loading}
               aria-label="Refresh workspace data"
-              className="inline-flex h-11 items-center gap-1.5 rounded-[9px] border border-[var(--border-muted)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 sm:h-10"
+              className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-muted)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors duration-150 ease-out hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 sm:h-10"
             >
               <RefreshIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
               <span>{loading ? 'Syncing...' : 'Refresh'}</span>
@@ -161,7 +161,7 @@ export function App() {
           aria-label="Workspace navigation"
           className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 lg:hidden"
         >
-          <div className="grid grid-cols-3 gap-1 rounded-[11px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-1">
             {navItems.map((item) => {
               const isActive = activeSection === item.key;
               return (
@@ -172,7 +172,7 @@ export function App() {
                     setCheckoutToast(null);
                     setActiveSection(item.key);
                   }}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
                     isActive
                       ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -208,7 +208,7 @@ export function App() {
                       setCheckoutToast(null);
                       setActiveSection(item.key);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 text-left text-[14px] transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-left text-[14px] transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
                       isActive
                         ? 'border border-[var(--accent-border)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-primary)]'
                         : 'border border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
@@ -219,7 +219,7 @@ export function App() {
                       <span className="truncate">{item.label}</span>
                     </span>
                     <span
-                      className={`shrink-0 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold tabular-nums ${
+                      className={`shrink-0 rounded-[var(--radius-control)] px-2 py-0.5 text-[12px] font-semibold tabular-nums ${
                         isActive
                           ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)]'
                           : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
@@ -241,7 +241,7 @@ export function App() {
             {connectionWarning && (
               <div
                 role="alert"
-                className="flex flex-col gap-4 rounded-[12px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-5 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="max-w-prose">
                   <p className="text-[15px] font-bold text-[var(--text-primary)]">
