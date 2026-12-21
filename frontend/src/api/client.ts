@@ -29,11 +29,6 @@ export const employeeApi = {
     return response.data;
   },
 
-  async getById(id: string): Promise<EmployeeResponse> {
-    const response = await apiClient.get<EmployeeResponse>(`/employees/${id}`);
-    return response.data;
-  },
-
   async create(payload: EmployeeRequest): Promise<EmployeeResponse> {
     const response = await apiClient.post<EmployeeResponse>('/employees', payload);
     return response.data;
@@ -54,11 +49,6 @@ export const assetApi = {
     const response = await apiClient.get<AssetResponse[]>('/assets', {
       params: status ? { status } : undefined,
     });
-    return response.data;
-  },
-
-  async getById(id: string): Promise<AssetResponse> {
-    const response = await apiClient.get<AssetResponse>(`/assets/${id}`);
     return response.data;
   },
 
@@ -88,11 +78,6 @@ export const allocationApi = {
     const response = await apiClient.get<AllocationResponse[]>('/allocations', {
       params: { activeOnly },
     });
-    return response.data;
-  },
-
-  async getById(id: string): Promise<AllocationResponse> {
-    const response = await apiClient.get<AllocationResponse>(`/allocations/${id}`);
     return response.data;
   },
 
