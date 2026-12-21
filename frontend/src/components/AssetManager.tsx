@@ -5,7 +5,6 @@ import { ASSET_STATUSES } from '../types/api';
 import type { AssetRequest, AssetResponse, AssetStatus } from '../types/api';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
-  CustodyIcon,
   LaptopIcon,
   PlusIcon,
   SearchIcon,
@@ -473,14 +472,6 @@ export function AssetManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onOpenCheckout()}
-            className="ui-btn-accent-outline flex-1 sm:flex-initial"
-          >
-            <CustodyIcon className="h-4 w-4" />
-            <span>Check out</span>
-          </button>
           <button
             type="button"
             onClick={openNewModal}
