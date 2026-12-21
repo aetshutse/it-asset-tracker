@@ -172,7 +172,7 @@ export function App() {
                     setCheckoutToast(null);
                     setActiveSection(item.key);
                   }}
-                  className={`inline-flex min-h-10.5 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
                     isActive
                       ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-2xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
