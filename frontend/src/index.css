@@ -15,7 +15,6 @@
   --border-strong: #94A3B8;
 
   --text-primary: #0F1A2C;
-  --text-heading-accent: #0C3B9E;
   --text-secondary: #475569;
   --text-muted: #64748B;
 
@@ -36,6 +35,7 @@
   --status-warning-border: #FDE68A;
 
   --status-danger: #C81E1E;
+  --status-danger-hover: #9B1C1C;
   --status-danger-bg: #FEF2F2;
   --status-danger-border: #FECACA;
 
@@ -296,7 +296,7 @@
   }
 
   .ui-btn-danger:hover:not(:disabled) {
-    background-color: #9B1C1C;
+    background-color: var(--status-danger-hover);
   }
 
   .ui-btn-danger:focus-visible {
