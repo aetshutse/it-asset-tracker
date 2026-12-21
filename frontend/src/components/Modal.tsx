@@ -120,7 +120,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--bg-overlay)] p-0 sm:items-center sm:p-4"
       onClick={() => {
         if (!busy) {
           onClose();

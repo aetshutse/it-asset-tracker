@@ -7,6 +7,7 @@
   --bg-sidebar: #FAFBFD;
   --bg-subtle: #F3F5F9;
   --bg-subtle-hover: #E9EEF5;
+  --bg-overlay: rgba(15, 23, 42, 0.4);
 
   /* 12% Structure & Typography — Deep Logo Navy + Calibrated WCAG AA Neutrals */
   --border-subtle: #E6EAF0;
