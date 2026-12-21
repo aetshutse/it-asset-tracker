@@ -113,7 +113,7 @@ export function AllocationManager({
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-danger)]"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center px-2 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-danger)] sm:min-h-10"
           >
             Dismiss
           </button>
@@ -129,7 +129,7 @@ export function AllocationManager({
               setSuccessMessage(null);
               onClearExternalToast?.();
             }}
-            className="shrink-0 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-success)]"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center px-2 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--status-success)] sm:min-h-10"
           >
             Dismiss
           </button>
