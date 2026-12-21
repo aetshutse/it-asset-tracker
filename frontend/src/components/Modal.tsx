@@ -135,7 +135,7 @@ export function Modal({
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:rounded-[14px] ${maxWidthClass}`}
+        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-[var(--radius-modal)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:rounded-[var(--radius-modal)] ${maxWidthClass}`}
         style={{ boxShadow: 'var(--shadow-modal)' }}
       >
         <div className="flex items-start justify-between gap-4">
