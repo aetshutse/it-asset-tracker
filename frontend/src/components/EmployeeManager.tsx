@@ -128,9 +128,6 @@ export function EmployeeManager({
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not save employee.');
       setFormError(msg);
-      if (isNetworkError(err)) {
-        onNetworkFailure(msg);
-      }
     } finally {
       setSubmitting(false);
     }
@@ -151,10 +148,11 @@ export function EmployeeManager({
       await onDataChanged();
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not delete employee.');
-      setErrorMessage(msg);
       setEmployeeToDelete(null);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
+      } else {
+        setErrorMessage(msg);
       }
     } finally {
       setDeletingId(null);

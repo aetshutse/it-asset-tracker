@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import {
   allocationApi,
   getApiErrorMessage,
-  isNetworkError,
 } from '../api/client';
 import type {
   AllocationResponse,
@@ -20,7 +19,6 @@ interface CheckoutModalProps {
   employees: EmployeeResponse[];
   onClose: () => void;
   onSuccess: (created: AllocationResponse) => Promise<void>;
-  onNetworkFailure: (message: string) => void;
 }
 
 export function CheckoutModal({
@@ -30,7 +28,6 @@ export function CheckoutModal({
   employees,
   onClose,
   onSuccess,
-  onNetworkFailure,
 }: CheckoutModalProps) {
   const [assetId, setAssetId] = useState('');
   const [employeeId, setEmployeeId] = useState('');
@@ -74,9 +71,6 @@ export function CheckoutModal({
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not complete checkout.');
       setErrorMessage(msg);
-      if (isNetworkError(err)) {
-        onNetworkFailure(msg);
-      }
     } finally {
       setSubmitting(false);
     }

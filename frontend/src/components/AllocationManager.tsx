@@ -68,9 +68,10 @@ export function AllocationManager({
       await onDataChanged();
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not return asset.');
-      setErrorMessage(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
+      } else {
+        setErrorMessage(msg);
       }
     } finally {
       setReturningId(null);

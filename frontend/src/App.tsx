@@ -123,7 +123,6 @@ export function App() {
         employees={employees}
         onClose={() => setCheckoutOpen(false)}
         onSuccess={handleCheckoutSuccess}
-        onNetworkFailure={(msg) => setConnectionWarning(msg)}
       />
 
       {/* Sticky Top Utility Bar (Clean White Surface) */}

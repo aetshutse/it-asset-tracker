@@ -206,9 +206,6 @@ export function AssetManager({
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not save the asset.');
       setFormError(msg);
-      if (isNetworkError(err)) {
-        onNetworkFailure(msg);
-      }
     } finally {
       setSubmitting(false);
     }
@@ -234,9 +231,10 @@ export function AssetManager({
       await onDataChanged();
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not update asset status.');
-      setErrorMessage(msg);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
+      } else {
+        setErrorMessage(msg);
       }
     } finally {
       setBusyAssetId(null);
@@ -259,10 +257,11 @@ export function AssetManager({
       await onDataChanged();
     } catch (err: unknown) {
       const msg = getApiErrorMessage(err, 'Could not delete asset.');
-      setErrorMessage(msg);
       setAssetToDelete(null);
       if (isNetworkError(err)) {
         onNetworkFailure(msg);
+      } else {
+        setErrorMessage(msg);
       }
     } finally {
       setBusyAssetId(null);
