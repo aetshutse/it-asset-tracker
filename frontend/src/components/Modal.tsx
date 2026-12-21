@@ -1,6 +1,15 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { CloseIcon } from './Icons';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
 
 interface ModalProps {
   open: boolean;
@@ -23,18 +32,75 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const subtitleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(busy);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    busyRef.current = busy;
+    onCloseRef.current = onClose;
+  }, [busy, onClose]);
 
   useEffect(() => {
     if (!open) {
       return;
     }
 
+    const activeElement = document.activeElement;
+    const previouslyFocusedElement =
+      activeElement instanceof HTMLElement ? activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) {
-        onClose();
+      if (event.key === 'Escape') {
+        if (!busyRef.current) {
+          event.preventDefault();
+          onCloseRef.current();
+        }
+        return;
+      }
+
+      if (event.key !== 'Tab') {
+        return;
+      }
+
+      const dialog = dialogRef.current;
+      if (!dialog) {
+        return;
+      }
+
+      const focusableElements = Array.from(
+        dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((element) => element.getClientRects().length > 0);
+
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+      const focusIsOutside = !dialog.contains(document.activeElement);
+
+      if (
+        event.shiftKey &&
+        (document.activeElement === firstElement ||
+          document.activeElement === dialog ||
+          focusIsOutside)
+      ) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === lastElement ||
+          document.activeElement === dialog ||
+          focusIsOutside)
+      ) {
+        event.preventDefault();
+        firstElement.focus();
       }
     }
 
@@ -42,8 +108,11 @@ export function Modal({
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      if (previouslyFocusedElement?.isConnected) {
+        previouslyFocusedElement.focus();
+      }
     };
-  }, [open, busy, onClose]);
+  }, [open]);
 
   if (!open) {
     return null;
@@ -59,10 +128,12 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className={`max-h-[92vh] w-full overflow-y-auto rounded-t-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:rounded-[14px] ${maxWidthClass}`}
         style={{ boxShadow: 'var(--shadow-modal)' }}
