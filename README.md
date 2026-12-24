@@ -1,8 +1,12 @@
 # IT Asset Tracker
 
-A full-stack IT hardware inventory and custody tracking web application built with Spring Boot, React, TypeScript, and MySQL 8.0. It replaces manual spreadsheets and the earlier Java Swing desktop client (archived on the `legacy-swing` Git tag) with a transactional REST API and browser dashboard for managing assets, employees, checkouts, and returns.
+<p align="center">
+  <img src="docs/it-asset-demo.gif" alt="Animated walkthrough of the IT Asset Tracker web application" width="720">
+</p>
 
-**[Project Guide](./docs/PROJECT_GUIDE.md)** · **Demo:** TODO (`./docs/demo.gif` — web UI walkthrough pending; legacy desktop recording preserved on the `legacy-swing` tag)
+Full-stack IT hardware inventory and custody tracking with a Spring Boot REST API, React dashboard, and MySQL.
+
+**[Project Guide](./docs/PROJECT_GUIDE.md)** · **Stack:** Spring Boot · React · TypeScript · MySQL
 
 ## Key Features
 
